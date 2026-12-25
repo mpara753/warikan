@@ -155,7 +155,7 @@ body.view #res{position:static}
       <label class="switch"><input type="checkbox" id="carOn"> 車を出した人がいる</label>
       <div id="cars"></div>
       <div class="add" id="carAddWrap"><button id="addCar" type="button">＋ 車を追加</button></div>
-      <p class="hint" id="carHint">「地図で距離を求める」で出発地と目的地を選ぶと、走った距離が自動で入ります（GitHub Pagesに置いた版で使えます）。車代は「走った距離 × 1kmあたりの料金 ＋ 高速代・駐車場代 ＋ 運転のお礼」です。運転のお礼は、お酒を飲めず運転してくれた人への手間賃で、最初は1台1,000円にしています。乗った人で同じだけ出し合い、その分は運転した人の支払いから引きます。1kmあたりの料金は「ガソリンの値段 ÷ 燃費」で、たとえば1L 175円・燃費10km/Lなら約18円です。</p>
+      <p class="hint" id="carHint">「地図で距離を求める」で出発地と目的地を選ぶと、走った距離が自動で入ります（GitHub Pagesに置いた版で使えます）。車代は「走った距離 ÷ 燃費 × ガソリン価格 ＋ 高速代・駐車場代 ＋ 運転のお礼」です。燃費は最初10km/L、ガソリン価格は175円/Lにしています。運転のお礼は、お酒を飲めず運転してくれた人への手間賃で、最初は1台1,000円にしています。乗った人で同じだけ出し合い、その分は運転した人の支払いから引きます。</p>
     </section>
 
     <section>
@@ -235,7 +235,7 @@ function sample(){
       {id:'d',name:'Cさん',t:'w',w:0.5,f:0},
       {id:'e',name:'Dさん',t:'f',w:1,f:2000}
     ],
-    cars:[{id:'k1',driver:'b',km:60,rate:20,extra:0,fee:1000,riders:ids.filter(i=>i!=='b')}]
+    cars:[{id:'k1',driver:'b',km:60,eff:10,price:175,extra:0,fee:1000,riders:ids.filter(i=>i!=='b')}]
   };
 }
 function blank(){
@@ -250,6 +250,8 @@ const pname = (p, i) => (p.name || '').trim() || ('参加者' + (i + 1));
 const nameOf = id => { const i = S.people.findIndex(p => p.id === id); return i < 0 ? '' : pname(S.people[i], i); };
 
 /* ---------- 計算 ---------- */
+// 燃費(km/L)とガソリン価格(円/L)。前の版の「1kmあたり」だけの車は、燃費10km/Lとして同じ金額になる価格に読み替える
+const ep = c => ({eff: c.eff != null ? toNum(c.eff) : 10, price: c.price != null ? toNum(c.price) : (c.rate != null ? toNum(c.rate) * 10 : 175)});
 function calc(st){
   const unit = Math.max(1, toNum(st.unit) || 1);
   const total = Math.max(0, toNum(st.total));
@@ -263,7 +265,7 @@ function calc(st){
   const meal = {}, car = {}, carInfo = [];
   ps.forEach(p => { meal[p.id] = p.t === 'f' ? Math.max(0,toNum(p.f)) : (W > 0 ? pool * Math.max(0,toNum(p.w)) / W : 0); car[p.id] = 0; });
   if (st.carOn) st.cars.forEach((c, ci) => {
-    const gas = Math.max(0,toNum(c.km)) * Math.max(0,toNum(c.rate)) + Math.max(0,toNum(c.extra)), fee = Math.max(0,toNum(c.fee)), cost = gas + fee;
+    const e = ep(c), gas = (e.eff > 0 ? Math.max(0,toNum(c.km)) / e.eff * Math.max(0,e.price) : 0) + Math.max(0,toNum(c.extra)), fee = Math.max(0,toNum(c.fee)), cost = gas + fee;
     const riders = (c.riders || []).filter(r => r !== c.driver && r in meal);
     const ok = c.driver in meal;
     carInfo.push({cost, gas, fee, n: riders.length, each: riders.length ? cost / riders.length : 0, ok});
@@ -325,7 +327,8 @@ function renderCars(){
         </select></div>
       <div class="grid2">
         <div><label for="km-${esc(c.id)}">走った距離（km）</label><input id="km-${esc(c.id)}" data-cf="km" type="number" inputmode="decimal" min="0" step="0.1" value="${esc(c.km)}"></div>
-        <div><label for="rate-${esc(c.id)}">1kmあたり（円）</label><input id="rate-${esc(c.id)}" data-cf="rate" type="number" inputmode="decimal" min="0" step="1" value="${esc(c.rate)}"></div>
+        <div><label for="eff-${esc(c.id)}">燃費（km/L）</label><input id="eff-${esc(c.id)}" data-cf="eff" type="number" inputmode="decimal" min="0" step="0.1" value="${esc(ep(c).eff)}"></div>
+        <div><label for="price-${esc(c.id)}">ガソリン価格（円/L）</label><input id="price-${esc(c.id)}" data-cf="price" type="number" inputmode="decimal" min="0" step="1" value="${esc(ep(c).price)}"></div>
         <div><label for="ex-${esc(c.id)}">高速代・駐車場代（円）</label><input id="ex-${esc(c.id)}" data-cf="extra" inputmode="numeric" value="${esc(c.extra||'')}" placeholder="0"></div>
         <div><label for="fee-${esc(c.id)}">運転のお礼（円）</label><input id="fee-${esc(c.id)}" data-cf="fee" inputmode="numeric" value="${esc(c.fee||'')}" placeholder="0"></div>
       </div>
@@ -343,7 +346,8 @@ function updateCarSums(){
   const r = calc(S);
   document.querySelectorAll('[data-carsum]').forEach((el, i) => {
     const c = S.cars[i], info = r.carInfo[i]; if (!c || !info) return;
-    el.innerHTML = `車代 <b class="num">${yen(info.cost)}円</b>` + (info.fee ? `（ガソリンなど ${yen(info.gas)}円＋運転のお礼 ${yen(info.fee)}円）` : '') + (info.n ? `　→ ${info.n}人で割って1人 <b class="num">約${yen(info.each)}円</b>` : '');
+    const e = ep(c), perKm = e.eff > 0 ? e.price / e.eff : 0;
+    el.innerHTML = `1kmあたり 約${perKm.toFixed(1)}円・車代 <b class="num">${yen(info.cost)}円</b>` + (info.fee ? `（ガソリンなど ${yen(info.gas)}円＋運転のお礼 ${yen(info.fee)}円）` : '') + (info.n ? `　→ ${info.n}人で割って1人 <b class="num">約${yen(info.each)}円</b>` : '');
   });
 }
 function renderResult(){
@@ -493,7 +497,7 @@ $('clearAll').onclick = () => { remember('空にしました'); S = blank(); ren
 function newCar(){
   const driver = S.people.find(p => !S.cars.some(c => c.driver === p.id));
   const d = driver ? driver.id : '';
-  return {id: nid(), driver: d, km: 0, rate: 20, extra: 0, fee: 1000, riders: S.people.map(p => p.id).filter(i => i !== d)};
+  return {id: nid(), driver: d, km: 0, eff: 10, price: 175, extra: 0, fee: 1000, riders: S.people.map(p => p.id).filter(i => i !== d)};
 }
 $('carOn').onchange = e => { S.carOn = e.target.checked; if (S.carOn && !S.cars.length) S.cars.push(newCar()); touch(); renderCars(); renderResult(); };
 $('addCar').onclick = () => { S.cars.push(newCar()); touch(); renderCars(); renderResult(); };
@@ -501,6 +505,7 @@ $('cars').addEventListener('input', e => {
   const el = e.target, box = el.closest('.car'); if (!box) return;
   const c = S.cars.find(x => x.id === box.dataset.car); if (!c) return;
   const f = el.dataset.cf; if (!f || f === 'driver') return;
+  if ((f === 'eff' || f === 'price') && (c.eff == null || c.price == null)) { const e0 = ep(c); c.eff = e0.eff; c.price = e0.price; delete c.rate; }
   c[f] = toNum(el.value); touch(); renderResult();
 });
 $('cars').addEventListener('change', e => {
@@ -547,7 +552,7 @@ function resultText(){
     const v = r.pay[p.id];
     lines.push(`・${pname(p,i)}　${v < 0 ? '受け取る ' : ''}${yen(Math.abs(v))}円${toNum(p.adj) ? `（調整 ${p.adj > 0 ? '＋' : '−'}${yen(Math.abs(p.adj))}円）` : ''}`);
   });
-  if (S.carOn) S.cars.forEach((c, i) => { const info = r.carInfo[i]; if (info && info.cost > 0 && info.ok) lines.push(`車代：${nameOf(c.driver)}さんの車 ${yen(toNum(c.km))}km×${yen(toNum(c.rate))}円${toNum(c.extra) ? '＋' + yen(toNum(c.extra)) + '円' : ''}${info.fee ? '＋運転のお礼' + yen(info.fee) + '円' : ''} ＝ ${yen(info.cost)}円`); });
+  if (S.carOn) S.cars.forEach((c, i) => { const info = r.carInfo[i]; if (info && info.cost > 0 && info.ok) lines.push(`車代：${nameOf(c.driver)}さんの車 ${toNum(c.km)}km÷燃費${ep(c).eff}km/L×ガソリン${yen(ep(c).price)}円/L${toNum(c.extra) ? '＋' + yen(toNum(c.extra)) + '円' : ''}${info.fee ? '＋運転のお礼' + yen(info.fee) + '円' : ''} ＝ ${yen(info.cost)}円`); });
   lines.push(`（${yen(r.unit)}円単位${S.mode === 'kanji' ? '、端数は' + nameOf(r.kanji) + 'が調整' : '、切り上げ・余り ' + yen(Math.max(0, r.diff)) + '円'}）`);
   return lines.join('\n');
 }
@@ -566,7 +571,7 @@ const b64d = s => { s = s.replace(/-/g,'+').replace(/_/g,'/'); while (s.length %
 function shareLink(){
   const keep = {v:1, date:S.date || '', title:S.title || '', total:S.total, unit:S.unit, mode:S.mode, kanji:S.kanji, carOn:S.carOn,
     people:S.people.map(p => ({id:p.id, name:p.name, t:p.t, w:p.w, f:p.f, adj:toNum(p.adj)})),
-    cars:S.carOn ? S.cars.map(c => ({id:c.id, driver:c.driver, km:c.km, rate:c.rate, extra:c.extra, fee:c.fee, riders:c.riders})) : []};
+    cars:S.carOn ? S.cars.map(c => ({id:c.id, driver:c.driver, km:c.km, eff:ep(c).eff, price:ep(c).price, extra:c.extra, fee:c.fee, riders:c.riders})) : []};
   const onPages = /github\.io$/.test(location.hostname);
   const base = onPages ? location.origin + location.pathname : PAGES_URL;
   return base + '#d=' + b64e(JSON.stringify(keep));
@@ -576,7 +581,7 @@ function readShared(){
   if (!m) return null;
   try { const st = JSON.parse(b64d(m[1])); if (!st || !Array.isArray(st.people)) return null;
     st.people = st.people.slice(0, 60).map(p => ({id:String(p.id), name:String(p.name ?? '').slice(0,20), t:p.t === 'f' ? 'f' : 'w', w:toNum(p.w), f:toNum(p.f), adj:toNum(p.adj)}));
-    st.cars = Array.isArray(st.cars) ? st.cars.slice(0, 10).map(c => ({id:String(c.id), driver:String(c.driver ?? ''), km:toNum(c.km), rate:toNum(c.rate), extra:toNum(c.extra), fee:toNum(c.fee), riders:Array.isArray(c.riders) ? c.riders.map(String) : []})) : [];
+    st.cars = Array.isArray(st.cars) ? st.cars.slice(0, 10).map(c => ({id:String(c.id), driver:String(c.driver ?? ''), km:toNum(c.km), eff:ep(c).eff, price:ep(c).price, extra:toNum(c.extra), fee:toNum(c.fee), riders:Array.isArray(c.riders) ? c.riders.map(String) : []})) : [];
     st.total = toNum(st.total); st.unit = [1,10,100,500,1000].includes(toNum(st.unit)) ? toNum(st.unit) : 100;
     st.date = /^\d{4}-\d{2}-\d{2}$/.test(st.date || '') ? st.date : ''; st.title = String(st.title ?? '').slice(0, 40);
     st.mode = st.mode === 'ceil' ? 'ceil' : 'kanji'; st.kanji = String(st.kanji ?? ''); st.carOn = !!st.carOn; st.sample = false;
