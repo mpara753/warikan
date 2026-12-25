@@ -375,7 +375,7 @@ function renderResult(){
   save();
 }
 function renderAll(){
-  $('total').value = S.total ? yen(S.total) : '';
+  $('total').value = yen(S.total || 0);
   $('evDate').value = S.date || ''; $('evTitle').value = S.title || '';
   $('unit').value = String(S.unit); $('mode').value = S.mode;
   renderPeople(); renderKanji(); renderCars(); renderResult();
@@ -439,7 +439,7 @@ $('undo').onclick = () => { if (!undoState) return; const u = JSON.parse(undoSta
 $('evDate').addEventListener('input', e => { S.date = e.target.value; touch(); renderResult(); });
 $('evTitle').addEventListener('input', e => { S.title = e.target.value; touch(); renderResult(); });
 $('total').addEventListener('input', e => { S.total = toNum(e.target.value); touch(); renderResult(); });
-$('total').addEventListener('blur', e => { e.target.value = S.total ? yen(S.total) : ''; });
+$('total').addEventListener('blur', e => { e.target.value = yen(S.total || 0); });
 $('total').addEventListener('focus', e => { e.target.value = S.total ? String(S.total) : ''; });
 $('unit').onchange = e => { S.unit = toNum(e.target.value); renderResult(); };
 $('mode').onchange = e => { S.mode = e.target.value; renderKanji(); renderResult(); };
@@ -732,7 +732,7 @@ $('msUse').onclick = () => {
 function start(d){
   const shared = readShared();
   if (shared) { viewing = true; S = shared; document.body.classList.add('view'); $('viewBanner').hidden = false; renderAll(); return; }
-  S = (d && d.state && Array.isArray(d.state.people)) ? d.state : (load() || sample());
+  S = (d && d.state && Array.isArray(d.state.people)) ? d.state : (() => { const l = load(); return l && !l.sample ? l : blank(); })();
   renderAll();
 }
 const hot = window.claude && window.claude.hot;
