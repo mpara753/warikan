@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>割り勘計算</title>
+<meta name="claude:search" content="食事代を人数で分ける割り勘計算のページです。人ごとに比率や固定額を決めて傾斜をつけ、車を出した人のガソリン代を距離から計算して同乗者で負担できます。100円単位などの丸めと端数を誰が持つかを選べ、結果を文字でコピーしたり、同じ内訳を見られるリンクを送ったりできます。白いパネルと灰色の地に赤いアクセントのシンプルな見た目です。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#111,#f1ede8);--panel:light-dark(#fff,#23201d);--line:light-dark(#d2cdc6,#3a3530);--soft:light-dark(#f3f1ed,#2c2824);--mute:light-dark(#5d5852,#b3aca4);--acc:light-dark(#c8371e,#ef6a4f);--accbg:light-dark(#fbe7e2,#3c1f18);--ok:light-dark(#1d6b3a,#7fd39c)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk","Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip}
+.num{font-family:"Schibsted Grotesk","Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums}
+header{padding:22px max(4vw,16px) 6px;max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,6vw,44px);line-height:1.05;margin:0 0 4px;font-weight:800}
+header p{margin:0;color:var(--mute);font-size:15px}
+main{max-width:1240px;margin:0 auto;padding:14px max(4vw,16px) 96px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){main{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);align-items:start}#res{position:sticky;top:12px}.bar-mobile{display:none!important}}
+section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
+h2{font-size:19px;margin:0 0 10px;font-weight:700;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+label{font-size:14px;color:var(--mute)}
+input,select,button{font:inherit;font-size:16px;color:var(--ink)}
+input[type=text],input[type=number],input[inputmode],select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:8px 10px}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:8px 14px;cursor:pointer}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
+button.ghost{border-color:transparent;background:transparent;color:var(--mute)}
+.total{display:flex;align-items:center;gap:8px}
+.total input{font-size:30px;font-weight:800;min-height:60px;text-align:right}
+.total span{font-size:22px;font-weight:700}
+.sample{font-size:13px;color:var(--mute);margin:8px 0 0;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.sample button{min-height:36px;font-size:14px;padding:4px 10px}
+.person{border-top:1px solid var(--line);padding:12px 0;display:grid;gap:8px}
+.person:first-of-type{border-top:0;padding-top:4px}
+.prow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+.del{width:44px;padding:0;font-size:20px;color:var(--mute)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{min-height:40px;padding:6px 11px;border-radius:999px;font-size:15px;background:var(--soft)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+.chip.acc[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.mini{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--mute)}
+.mini input{width:96px;min-height:40px;text-align:right}
+.tag{font-size:12px;font-weight:700;padding:2px 8px;border-radius:999px;background:var(--accbg);color:var(--acc);white-space:nowrap}
+.add{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.car{background:var(--soft);border-radius:12px;padding:12px;display:grid;gap:10px;margin-top:10px}
+.car .head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.car input,.car select{background:var(--panel)}
+.car .chip{background:var(--panel)}
+.carsum{font-size:14px;color:var(--mute)}
+.carsum b{color:var(--ink)}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+.switch{display:flex;align-items:center;gap:10px;font-size:16px;color:var(--ink);min-height:44px;cursor:pointer}
+.switch input{width:22px;height:22px;accent-color:var(--acc)}
+#res h2{font-size:22px}
+.check{font-size:14px;margin:0 0 10px;padding:8px 10px;border-radius:10px;background:var(--soft)}
+.check.ok{color:var(--ok)}
+.check.bad{color:var(--acc);background:var(--accbg);font-weight:700}
+.rrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-top:1px solid var(--line)}
+.rrow:first-child{border-top:0}
+.rname{font-weight:700;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.ramt{font-size:26px;font-weight:800;text-align:right;line-height:1.1}
+.ramt small{font-size:15px;font-weight:700}
+.ramt.recv{color:var(--ok)}
+.rsub{grid-column:1/-1;font-size:13px;color:var(--mute)}
+.bar{grid-column:1/-1;height:6px;background:var(--soft);border-radius:4px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink)}
+.bar i.k{background:var(--acc)}
+.foot{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+#copied{font-size:14px;color:var(--ok)}
+#copytext{width:100%;min-height:150px;font:14px/1.5 inherit;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--soft);color:var(--ink);margin-top:8px}
+.bar-mobile{position:fixed;left:0;right:0;bottom:0;background:var(--ink);color:var(--bg);display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px max(16px,env(safe-area-inset-left,0px)) max(10px,env(safe-area-inset-bottom,0px));z-index:5}
+.bar-mobile a{color:var(--bg);font-weight:700;text-decoration:none;border:1px solid currentColor;border-radius:10px;padding:8px 12px;min-height:44px;display:inline-flex;align-items:center;white-space:nowrap}
+.bar-mobile span{font-size:15px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:78px;background:var(--ink);color:var(--bg);border-radius:12px;padding:8px 8px 8px 14px;display:flex;gap:10px;align-items:center;z-index:6;max-width:calc(100% - 32px)}
+#toast[hidden]{display:none}
+#viewBanner{max-width:1240px;margin:8px auto 0;padding:0 max(4vw,16px)}
+#viewBanner div{background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+#viewBanner button{background:var(--bg);color:var(--ink);font-weight:700}
+body.view main>div:first-child,body.view .bar-mobile,body.view #shareWrap{display:none}
+body.view main{grid-template-columns:minmax(0,1fr);max-width:720px}
+body.view #res{position:static}
+#shareNote{font-size:13px;color:var(--mute);margin:8px 0 0}
+#toast button{background:var(--bg);color:var(--ink);min-height:40px;font-weight:700}
+@media(prefers-reduced-motion:no-preference){.bar i{transition:width .25s}}
+</style>
+</head>
+<body>
+<header>
+  <h1>割り勘</h1>
+  <p>人ごとに金額の重みを変えたり、車を出した人にガソリン代を戻したりできます。</p>
+</header>
+<div id="viewBanner" hidden><div><span>送られてきた割り勘の内訳です（見るだけ）。</span><button id="editShared" type="button">この内容で自分も計算する</button></div></div>
+<main>
+  <div style="display:grid;gap:16px">
+    <section>
+      <h2>お会計の合計</h2>
+      <div class="total"><input id="total" inputmode="numeric" aria-label="お会計の合計（円）" autocomplete="off"><span>円</span></div>
+      <p class="sample" id="sampleNote"><span>最初は例の数字が入っています。</span><button id="clearAll" type="button">空にして始める</button></p>
+    </section>
+
+    <section>
+      <h2><span>参加した人</span><span class="tag" id="count"></span></h2>
+      <div id="people"></div>
+      <div class="add">
+        <button class="pri" id="addPerson" type="button">＋ 人を追加</button>
+        <button id="evenAll" type="button">全員「普通」にもどす</button>
+      </div>
+      <p class="hint">比率は「普通＝1」として何倍払うかです。「金額を決める」にすると、その人はその金額だけ払い、残りをほかの人で分けます。</p>
+    </section>
+
+    <section>
+      <h2>車代（ガソリン代など）</h2>
+      <label class="switch"><input type="checkbox" id="carOn"> 車を出した人がいる</label>
+      <div id="cars"></div>
+      <div class="add" id="carAddWrap"><button id="addCar" type="button">＋ 車を追加</button></div>
+      <p class="hint" id="carHint">車代は「走った距離 × 1kmあたりの料金 ＋ 高速代・駐車場代」です。乗った人で同じだけ出し合い、その分は運転した人の支払いから引きます。1kmあたりの目安は、燃費12km/L・ガソリン170円/Lなら約14円です。</p>
+    </section>
+
+    <section>
+      <h2>まるめ方</h2>
+      <div class="grid2">
+        <div><label for="unit">何円単位にするか</label>
+          <select id="unit"><option value="1">1円単位</option><option value="10">10円単位</option><option value="100">100円単位</option><option value="500">500円単位</option><option value="1000">1000円単位</option></select></div>
+        <div><label for="mode">端数のあつかい</label>
+          <select id="mode"><option value="kanji">幹事がぴったりに合わせる</option><option value="ceil">全員切り上げ（余りが出る）</option></select></div>
+        <div id="kanjiWrap"><label for="kanji">端数を持つ人（幹事）</label><select id="kanji"></select></div>
+      </div>
+      <p class="hint">「幹事がぴったりに合わせる」では、幹事以外の人を切り上げて、幹事の額で合計をちょうどにします。</p>
+    </section>
+  </div>
+
+  <section id="res" aria-live="polite">
+    <h2>ひとりずつの支払い</h2>
+    <p class="check" id="check"></p>
+    <div id="rows"></div>
+    <div class="foot">
+      <button class="pri" id="share" type="button">内訳のリンクを送る</button>
+      <button id="copy" type="button">結果を文字でコピー</button>
+      <span id="copied"></span>
+    </div>
+    <p id="shareNote">リンクを開いた人は、同じ内訳を見るだけの画面で見られます。入力した名前と金額はリンクの中に入ります。</p>
+    <textarea id="copytext" readonly hidden aria-label="コピー用の文字"></textarea>
+  </section>
+</main>
+
+<div class="bar-mobile" id="mbar"><span id="mbarText"></span><a href="#res">結果を見る</a></div>
+<div id="toast" hidden><span id="toastText"></span><button id="undo" type="button">元に戻す</button></div>
+
+<script>
+{
+const KEY = 'warikan-v1';
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const yen = n => Math.round(n).toLocaleString('ja-JP');
+const toNum = v => { const n = Number(String(v ?? '').replace(/[,，円\s]/g, '').replace(/[０-９]/g, d => String.fromCharCode(d.charCodeAt(0) - 0xFEE0))); return isFinite(n) ? n : 0; };
+const WEIGHTS = [[0.5,'少なめ ×0.5'],[0.8,'×0.8'],[1,'普通 ×1'],[1.2,'×1.2'],[1.5,'多め ×1.5'],[2,'×2']];
+let seq = 1;
+const nid = () => 'p' + (Date.now().toString(36)) + (seq++);
+
+function sample(){
+  const ids = ['a','b','c','d','e'];
+  return {
+    v:1, sample:true, total:18400, unit:100, mode:'kanji', kanji:'a', carOn:true,
+    people:[
+      {id:'a',name:'幹事',t:'w',w:1,f:0},
+      {id:'b',name:'Aさん',t:'w',w:1,f:0},
+      {id:'c',name:'Bさん',t:'w',w:1.5,f:0},
+      {id:'d',name:'Cさん',t:'w',w:0.5,f:0},
+      {id:'e',name:'Dさん',t:'f',w:1,f:2000}
+    ],
+    cars:[{id:'k1',driver:'b',km:60,rate:20,extra:0,riders:ids.filter(i=>i!=='b')}]
+  };
+}
+function blank(){
+  return {v:1, sample:false, total:0, unit:100, mode:'kanji', kanji:'a', carOn:false,
+    people:[{id:'a',name:'',t:'w',w:1,f:0},{id:'b',name:'',t:'w',w:1,f:0}], cars:[]};
+}
+function load(){ try { const s = JSON.parse(localStorage.getItem(KEY)); return s && Array.isArray(s.people) ? s : null; } catch(e){ return null; } }
+let save = function(){ try { localStorage.setItem(KEY, JSON.stringify(S)); } catch(e){} };
+
+let S, undoState = null, toastTimer;
+const pname = (p, i) => (p.name || '').trim() || ('参加者' + (i + 1));
+const nameOf = id => { const i = S.people.findIndex(p => p.id === id); return i < 0 ? '' : pname(S.people[i], i); };
+
+/* ---------- 計算 ---------- */
+function calc(st){
+  const unit = Math.max(1, toNum(st.unit) || 1);
+  const total = Math.max(0, toNum(st.total));
+  const ps = st.people;
+  const warn = [];
+  const fixedSum = ps.filter(p => p.t === 'f').reduce((a,p) => a + Math.max(0,toNum(p.f)), 0);
+  const W = ps.filter(p => p.t !== 'f').reduce((a,p) => a + Math.max(0,toNum(p.w)), 0);
+  const pool = total - fixedSum;
+  if (fixedSum > total) warn.push('金額を決めた人の合計が、お会計を超えています。');
+  if (W === 0 && Math.abs(pool) > 0.5 && ps.length) warn.push('比率で払う人がいないので、残り ' + yen(pool) + '円 を分けられません。');
+  const meal = {}, car = {}, carInfo = [];
+  ps.forEach(p => { meal[p.id] = p.t === 'f' ? Math.max(0,toNum(p.f)) : (W > 0 ? pool * Math.max(0,toNum(p.w)) / W : 0); car[p.id] = 0; });
+  if (st.carOn) st.cars.forEach((c, ci) => {
+    const cost = Math.max(0,toNum(c.km)) * Math.max(0,toNum(c.rate)) + Math.max(0,toNum(c.extra));
+    const riders = (c.riders || []).filter(r => r !== c.driver && r in meal);
+    const ok = c.driver in meal;
+    carInfo.push({cost, n: riders.length, each: riders.length ? cost / riders.length : 0, ok});
+    if (!ok) { if (cost > 0) warn.push((ci+1) + '台目の車の運転した人を選んでください。'); return; }
+    if (!riders.length) { if (cost > 0) warn.push((ci+1) + '台目の車に乗った人がいません。'); return; }
+    riders.forEach(r => car[r] += cost / riders.length);
+    car[c.driver] -= cost;
+  });
+  const up = x => Math.ceil(x / unit - 1e-9) * unit;
+  const pay = {};
+  ps.forEach(p => {
+    if (p.t === 'f') pay[p.id] = meal[p.id] + (car[p.id] ? up(car[p.id]) : 0);
+    else pay[p.id] = up(meal[p.id] + car[p.id]);
+  });
+  const kanji = ps.some(p => p.id === st.kanji) ? st.kanji : (ps[0] && ps[0].id);
+  if (st.mode === 'kanji' && kanji) {
+    pay[kanji] = total - ps.filter(p => p.id !== kanji).reduce((a,p) => a + pay[p.id], 0);
+  }
+  const collected = ps.reduce((a,p) => a + pay[p.id], 0);
+  return {unit, total, meal, car, pay, collected, diff: collected - total, warn, carInfo, kanji};
+}
+
+/* ---------- 描画 ---------- */
+function renderPeople(){
+  $('count').textContent = S.people.length + '人';
+  $('people').innerHTML = S.people.map((p, i) => `
+    <div class="person" data-id="${esc(p.id)}">
+      <div class="prow">
+        <input type="text" id="name-${esc(p.id)}" data-f="name" value="${esc(p.name)}" placeholder="参加者${i+1}" aria-label="名前" maxlength="20">
+        <button class="del" type="button" data-act="del" aria-label="${esc(pname(p,i))}を消す">×</button>
+      </div>
+      <div class="chips" role="group" aria-label="払う割合">
+        ${WEIGHTS.map(([w,l]) => `<button type="button" class="chip" data-act="w" data-w="${w}" aria-pressed="${p.t!=='f' && Number(p.w)===w}">${l}</button>`).join('')}
+        <button type="button" class="chip acc" data-act="fix" aria-pressed="${p.t==='f'}">金額を決める</button>
+      </div>
+      ${p.t==='f'
+        ? `<div class="mini"><label for="f-${esc(p.id)}">この人が払う額</label><input id="f-${esc(p.id)}" data-f="f" inputmode="numeric" value="${esc(p.f||'')}" placeholder="0"><span>円</span></div>`
+        : `<div class="mini"><label for="w-${esc(p.id)}">比率</label><input id="w-${esc(p.id)}" data-f="w" type="number" inputmode="decimal" step="0.1" min="0" value="${esc(p.w)}"><span>倍</span></div>`}
+    </div>`).join('');
+}
+function renderKanji(){
+  $('kanji').innerHTML = S.people.map((p,i) => `<option value="${esc(p.id)}">${esc(pname(p,i))}</option>`).join('');
+  if (!S.people.some(p => p.id === S.kanji) && S.people[0]) S.kanji = S.people[0].id;
+  $('kanji').value = S.kanji;
+  $('kanjiWrap').hidden = S.mode !== 'kanji';
+}
+function renderCars(){
+  $('carOn').checked = !!S.carOn;
+  $('cars').hidden = $('carAddWrap').hidden = !S.carOn;
+  if (!S.carOn) { $('cars').innerHTML = ''; return; }
+  $('cars').innerHTML = S.cars.map((c, ci) => `
+    <div class="car" data-car="${esc(c.id)}">
+      <div class="head"><b>${ci+1}台目</b><button class="ghost" type="button" data-act="delcar">この車を消す</button></div>
+      <div><label for="drv-${esc(c.id)}">運転した人（車を出した人）</label>
+        <select id="drv-${esc(c.id)}" data-cf="driver">
+          <option value="">選んでください</option>
+          ${S.people.map((p,i) => `<option value="${esc(p.id)}" ${p.id===c.driver?'selected':''}>${esc(pname(p,i))}</option>`).join('')}
+        </select></div>
+      <div class="grid2">
+        <div><label for="km-${esc(c.id)}">走った距離（km）</label><input id="km-${esc(c.id)}" data-cf="km" type="number" inputmode="decimal" min="0" step="1" value="${esc(c.km)}"></div>
+        <div><label for="rate-${esc(c.id)}">1kmあたり（円）</label><input id="rate-${esc(c.id)}" data-cf="rate" type="number" inputmode="decimal" min="0" step="1" value="${esc(c.rate)}"></div>
+        <div><label for="ex-${esc(c.id)}">高速代・駐車場代（円）</label><input id="ex-${esc(c.id)}" data-cf="extra" inputmode="numeric" value="${esc(c.extra||'')}" placeholder="0"></div>
+      </div>
+      <div><label>乗った人（タップで切り替え）</label>
+        <div class="chips" role="group" aria-label="乗った人">
+          ${S.people.filter(p => p.id !== c.driver).map(p => `<button type="button" class="chip" data-act="rider" data-p="${esc(p.id)}" aria-pressed="${(c.riders||[]).includes(p.id)}">${esc(nameOf(p.id))}</button>`).join('') || '<span class="carsum">ほかに人がいません</span>'}
+        </div></div>
+      <div class="carsum" data-carsum></div>
+    </div>`).join('');
+  updateCarSums();
+}
+function updateCarSums(){
+  if (!S.carOn) return;
+  const r = calc(S);
+  document.querySelectorAll('[data-carsum]').forEach((el, i) => {
+    const c = S.cars[i], info = r.carInfo[i]; if (!c || !info) return;
+    el.innerHTML = `車代 <b class="num">${yen(info.cost)}円</b>` + (info.n ? `　→ ${info.n}人で割って1人 <b class="num">約${yen(info.each)}円</b>` : '');
+  });
+}
+function renderResult(){
+  const r = calc(S);
+  const ck = $('check');
+  const sumTxt = `お会計 ${yen(r.total)}円 ／ 集まる額 ${yen(r.collected)}円`;
+  if (r.warn.length) { ck.className = 'check bad'; ck.textContent = r.warn.join(' '); }
+  else if (r.total <= 0) { ck.className = 'check'; ck.textContent = 'お会計の合計を入れてください。'; }
+  else if (Math.abs(r.diff) < 0.5) { ck.className = 'check ok'; ck.textContent = sumTxt + '　ぴったりです'; }
+  else if (r.diff > 0) { ck.className = 'check'; ck.textContent = sumTxt + `　余り ${yen(r.diff)}円`; }
+  else { ck.className = 'check bad'; ck.textContent = sumTxt + `　${yen(-r.diff)}円 足りません`; }
+  const max = Math.max(1, ...S.people.map(p => Math.abs(r.pay[p.id])));
+  const drivers = S.carOn ? S.cars.map(c => c.driver) : [];
+  $('rows').innerHTML = S.people.map((p, i) => {
+    const v = r.pay[p.id], recv = v < 0;
+    const isK = S.mode === 'kanji' && p.id === r.kanji;
+    const sub = [];
+    sub.push(p.t === 'f' ? `金額指定 ${yen(r.meal[p.id])}円` : `食事 約${yen(r.meal[p.id])}円（×${toNum(p.w)}）`);
+    if (Math.abs(r.car[p.id]) > 0.5) sub.push(r.car[p.id] > 0 ? `車代 ＋約${yen(r.car[p.id])}円` : `車代を受け取る −${yen(-r.car[p.id])}円`);
+    return `<div class="rrow">
+      <div class="rname">${esc(pname(p,i))}${isK ? '<span class="tag">幹事</span>' : ''}${drivers.includes(p.id) ? '<span class="tag">運転</span>' : ''}</div>
+      <div class="ramt num ${recv?'recv':''}">${recv ? '<small>受け取る </small>' : ''}${yen(Math.abs(v))}<small>円</small></div>
+      <div class="bar"><i class="${isK?'k':''}" style="width:${Math.min(100, Math.abs(v)/max*100).toFixed(1)}%"></i></div>
+      <div class="rsub">${sub.join('・')}</div>
+    </div>`;
+  }).join('') || '<p class="hint">人を追加してください。</p>';
+  $('mbarText').textContent = r.warn.length ? '入力を確かめてください' : `${S.people.length}人で ${yen(r.total)}円`;
+  $('sampleNote').hidden = !S.sample;
+  updateCarSums();
+  save();
+}
+function renderAll(){
+  $('total').value = S.total ? yen(S.total) : '';
+  $('unit').value = String(S.unit); $('mode').value = S.mode;
+  renderPeople(); renderKanji(); renderCars(); renderResult();
+}
+
+/* ---------- 操作 ---------- */
+const touch = () => { S.sample = false; };
+function remember(msg){
+  undoState = JSON.stringify(S);
+  $('toastText').textContent = msg; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 7000);
+}
+$('undo').onclick = () => { if (!undoState) return; S = JSON.parse(undoState); undoState = null; $('toast').hidden = true; renderAll(); };
+
+$('total').addEventListener('input', e => { S.total = toNum(e.target.value); touch(); renderResult(); });
+$('total').addEventListener('blur', e => { e.target.value = S.total ? yen(S.total) : ''; });
+$('total').addEventListener('focus', e => { e.target.value = S.total ? String(S.total) : ''; });
+$('unit').onchange = e => { S.unit = toNum(e.target.value); renderResult(); };
+$('mode').onchange = e => { S.mode = e.target.value; renderKanji(); renderResult(); };
+$('kanji').onchange = e => { S.kanji = e.target.value; renderResult(); };
+
+$('people').addEventListener('input', e => {
+  const el = e.target, row = el.closest('.person'); if (!row) return;
+  const p = S.people.find(x => x.id === row.dataset.id); if (!p) return;
+  const f = el.dataset.f;
+  if (f === 'name') { p.name = el.value; renderKanji(); if (S.carOn) refreshCarNames(); }
+  else if (f === 'w') { p.w = toNum(el.value); row.querySelectorAll('[data-act=w]').forEach(b => b.setAttribute('aria-pressed', String(Number(b.dataset.w) === p.w))); }
+  else if (f === 'f') { p.f = toNum(el.value); }
+  touch(); renderResult();
+});
+$('people').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const row = b.closest('.person'); const p = S.people.find(x => x.id === row.dataset.id); if (!p) return;
+  const act = b.dataset.act;
+  if (act === 'w') { p.t = 'w'; p.w = Number(b.dataset.w); }
+  else if (act === 'fix') { p.t = p.t === 'f' ? 'w' : 'f'; if (p.t === 'w' && !p.w) p.w = 1; }
+  else if (act === 'del') {
+    remember(pname(p, S.people.indexOf(p)) + 'を消しました');
+    S.people = S.people.filter(x => x !== p);
+    S.cars.forEach(c => { c.riders = (c.riders||[]).filter(r => r !== p.id); if (c.driver === p.id) c.driver = ''; });
+  }
+  touch(); renderPeople(); renderKanji(); renderCars(); renderResult();
+  if (act === 'fix' && p.t === 'f') { const inp = $('f-' + p.id); if (inp) inp.focus(); }
+});
+function refreshCarNames(){
+  document.querySelectorAll('.car').forEach(box => {
+    box.querySelectorAll('[data-cf=driver] option[value]').forEach(o => { if (o.value) o.textContent = nameOf(o.value); });
+    box.querySelectorAll('[data-act=rider]').forEach(b => { b.textContent = nameOf(b.dataset.p); });
+  });
+}
+$('addPerson').onclick = () => {
+  const id = nid();
+  S.people.push({id, name:'', t:'w', w:1, f:0});
+  S.cars.forEach(c => { if (c.driver !== id) (c.riders = c.riders || []).push(id); });
+  touch(); renderPeople(); renderKanji(); renderCars(); renderResult();
+  const inp = $('name-' + id); if (inp) inp.focus();
+};
+$('evenAll').onclick = () => { remember('全員を「普通」にしました'); S.people.forEach(p => { p.t = 'w'; p.w = 1; }); touch(); renderPeople(); renderResult(); };
+$('clearAll').onclick = () => { remember('空にしました'); S = blank(); renderAll(); $('total').focus(); };
+
+function newCar(){
+  const driver = S.people.find(p => !S.cars.some(c => c.driver === p.id));
+  const d = driver ? driver.id : '';
+  return {id: nid(), driver: d, km: 0, rate: 20, extra: 0, riders: S.people.map(p => p.id).filter(i => i !== d)};
+}
+$('carOn').onchange = e => { S.carOn = e.target.checked; if (S.carOn && !S.cars.length) S.cars.push(newCar()); touch(); renderCars(); renderResult(); };
+$('addCar').onclick = () => { S.cars.push(newCar()); touch(); renderCars(); renderResult(); };
+$('cars').addEventListener('input', e => {
+  const el = e.target, box = el.closest('.car'); if (!box) return;
+  const c = S.cars.find(x => x.id === box.dataset.car); if (!c) return;
+  const f = el.dataset.cf; if (!f || f === 'driver') return;
+  c[f] = toNum(el.value); touch(); renderResult();
+});
+$('cars').addEventListener('change', e => {
+  const el = e.target; if (el.dataset.cf !== 'driver') return;
+  const c = S.cars.find(x => x.id === el.closest('.car').dataset.car); if (!c) return;
+  const old = c.driver; c.driver = el.value;
+  c.riders = (c.riders||[]).filter(r => r !== c.driver);
+  if (old && old !== c.driver && !c.riders.includes(old)) c.riders.push(old);
+  touch(); renderCars(); renderResult();
+});
+$('cars').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const c = S.cars.find(x => x.id === b.closest('.car').dataset.car); if (!c) return;
+  if (b.dataset.act === 'rider') {
+    const id = b.dataset.p; c.riders = c.riders || [];
+    c.riders = c.riders.includes(id) ? c.riders.filter(r => r !== id) : c.riders.concat(id);
+    b.setAttribute('aria-pressed', String(c.riders.includes(id)));
+  } else if (b.dataset.act === 'delcar') {
+    remember('車を消しました');
+    S.cars = S.cars.filter(x => x !== c); if (!S.cars.length) S.carOn = false;
+    renderCars();
+  }
+  touch(); renderResult();
+});
+
+function resultText(){
+  const r = calc(S);
+  const lines = [`割り勘（お会計 ${yen(r.total)}円）`];
+  S.people.forEach((p, i) => {
+    const v = r.pay[p.id];
+    lines.push(`・${pname(p,i)}　${v < 0 ? '受け取る ' : ''}${yen(Math.abs(v))}円`);
+  });
+  if (S.carOn) S.cars.forEach((c, i) => { const info = r.carInfo[i]; if (info && info.cost > 0 && info.ok) lines.push(`車代：${nameOf(c.driver)}さんの車 ${yen(toNum(c.km))}km×${yen(toNum(c.rate))}円${toNum(c.extra) ? '＋' + yen(toNum(c.extra)) + '円' : ''} ＝ ${yen(info.cost)}円`); });
+  lines.push(`（${yen(r.unit)}円単位${S.mode === 'kanji' ? '、端数は' + nameOf(r.kanji) + 'が調整' : '、切り上げ・余り ' + yen(Math.max(0, r.diff)) + '円'}）`);
+  return lines.join('\n');
+}
+$('copy').onclick = () => {
+  const t = resultText();
+  const show = () => { const ta = $('copytext'); ta.hidden = false; ta.value = t; ta.focus(); ta.select(); $('copied').textContent = '下の文字を長押ししてコピーしてください'; };
+  try {
+    navigator.clipboard.writeText(t).then(() => { $('copied').textContent = 'コピーしました。LINEなどに貼れます'; $('copytext').hidden = true; }, show);
+  } catch(e) { show(); }
+};
+
+/* ---------- リンクで共有 ---------- */
+const PAGES_URL = 'https://mpara753.github.io/warikan/';
+const b64e = str => { const by = new TextEncoder().encode(str); let bin = ''; by.forEach(b => bin += String.fromCharCode(b)); return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
+const b64d = s => { s = s.replace(/-/g,'+').replace(/_/g,'/'); while (s.length % 4) s += '='; const bin = atob(s); return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))); };
+function shareLink(){
+  const keep = {v:1, total:S.total, unit:S.unit, mode:S.mode, kanji:S.kanji, carOn:S.carOn,
+    people:S.people.map(p => ({id:p.id, name:p.name, t:p.t, w:p.w, f:p.f})),
+    cars:S.carOn ? S.cars.map(c => ({id:c.id, driver:c.driver, km:c.km, rate:c.rate, extra:c.extra, riders:c.riders})) : []};
+  const onPages = /github\.io$/.test(location.hostname);
+  const base = onPages ? location.origin + location.pathname : PAGES_URL;
+  return base + '#d=' + b64e(JSON.stringify(keep));
+}
+function readShared(){
+  const m = /^#d=([A-Za-z0-9_-]+)$/.exec(location.hash || '');
+  if (!m) return null;
+  try { const st = JSON.parse(b64d(m[1])); if (!st || !Array.isArray(st.people)) return null;
+    st.people = st.people.slice(0, 60).map(p => ({id:String(p.id), name:String(p.name ?? '').slice(0,20), t:p.t === 'f' ? 'f' : 'w', w:toNum(p.w), f:toNum(p.f)}));
+    st.cars = Array.isArray(st.cars) ? st.cars.slice(0, 10).map(c => ({id:String(c.id), driver:String(c.driver ?? ''), km:toNum(c.km), rate:toNum(c.rate), extra:toNum(c.extra), riders:Array.isArray(c.riders) ? c.riders.map(String) : []})) : [];
+    st.total = toNum(st.total); st.unit = [1,10,100,500,1000].includes(toNum(st.unit)) ? toNum(st.unit) : 100;
+    st.mode = st.mode === 'ceil' ? 'ceil' : 'kanji'; st.kanji = String(st.kanji ?? ''); st.carOn = !!st.carOn; st.sample = false;
+    return st;
+  } catch(e){ return null; }
+}
+let viewing = false;
+$('share').onclick = () => {
+  const url = shareLink();
+  const r = calc(S);
+  const show = () => { const ta = $('copytext'); ta.hidden = false; ta.value = url; ta.focus(); ta.select(); $('copied').textContent = '下のリンクを長押ししてコピーしてください'; };
+  const copy = () => { try { navigator.clipboard.writeText(url).then(() => { $('copied').textContent = 'リンクをコピーしました。LINEなどに貼ってください'; $('copytext').hidden = true; }, show); } catch(e){ show(); } };
+  if (navigator.share && /github\.io$/.test(location.hostname)) {
+    navigator.share({title:'割り勘の内訳', text:`割り勘（お会計 ${yen(r.total)}円）の内訳です`, url}).catch(err => { if (err && err.name !== 'AbortError') copy(); });
+  } else copy();
+};
+$('editShared').onclick = () => {
+  viewing = false; document.body.classList.remove('view'); $('viewBanner').hidden = true;
+  try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
+  save(); renderAll();
+};
+const _save = save;
+save = () => { if (!viewing) _save(); };
+
+function start(d){
+  const shared = readShared();
+  if (shared) { viewing = true; S = shared; document.body.classList.add('view'); $('viewBanner').hidden = false; renderAll(); return; }
+  S = (d && d.state && Array.isArray(d.state.people)) ? d.state : (load() || sample());
+  renderAll();
+}
+const hot = window.claude && window.claude.hot;
+if (hot && hot.snapshot) hot.snapshot(() => ({state: S}));
+if (hot && hot.ready) hot.ready(start); else start(hot && hot.data || {});
+
+// テスト用（計算だけ取り出せるように）
+window.__warikanCalc = calc;
+}
+</script>
+</body>
+</html>
