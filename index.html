@@ -2683,7 +2683,7 @@ function renderResult(){
     const v = r.pay[p.id], recv = v < 0;
     const isK = S.mode === 'kanji' && p.id === r.kanji;
     const sub = [];
-    sub.push(p.t === 'f' ? `金額指定 ${yen(r.meal[p.id])}円` : `食事 約${yen(r.meal[p.id])}円（×${toNum(p.w)}）`);
+    sub.push(p.t === 'f' ? `金額指定 ${yen(r.meal[p.id])}円` : `食事 約${yen(r.meal[p.id])}円${viewing ? '' : `（×${toNum(p.w)}）`}`);
     if (Math.abs(r.car[p.id]) > 0.5) sub.push(r.car[p.id] > 0 ? `車代 ＋約${yen(r.car[p.id])}円` : `車代を受け取る −${yen(-r.car[p.id])}円`);
     return `<div class="rrow">
       <div class="rname">${esc(pname(p,i))}${isK ? '<span class="tag">幹事</span>' : ''}${drivers.includes(p.id) ? '<span class="tag">運転</span>' : ''}</div>
