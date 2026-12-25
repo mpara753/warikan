@@ -70,6 +70,10 @@ button.ghost{border-color:transparent;background:transparent;color:var(--mute)}
 .bar{grid-column:1/-1;height:6px;background:var(--soft);border-radius:4px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--ink)}
 .bar i.k{background:var(--acc)}
+.adj{grid-column:1/-1;display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.adj button{min-height:40px;min-width:64px;padding:4px 10px;font-size:15px;font-weight:700;background:var(--soft)}
+.adj span{font-size:13px;color:var(--acc);font-weight:700;margin-right:auto}
+body.view .adj button{display:none}
 .foot{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
 #copied{font-size:14px;color:var(--ok)}
 #copytext{width:100%;min-height:150px;font:14px/1.5 inherit;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--soft);color:var(--ink);margin-top:8px}
@@ -154,6 +158,7 @@ body.view #res{position:static}
     <h2>ひとりずつの支払い</h2>
     <p class="check" id="check"></p>
     <div id="rows"></div>
+    <p class="hint" id="adjHint">「−100」「＋100」で、比率を変えずに一人ずつの金額を手で調整できます。幹事以外を変えると、その分は幹事の額で合わせます。<button class="ghost" id="adjReset" type="button" hidden>手の調整をすべて戻す</button></p>
     <div class="foot">
       <button class="pri" id="share" type="button">内訳のリンクを送る</button>
       <button id="copy" type="button">結果を文字でコピー</button>
@@ -245,8 +250,9 @@ function calc(st){
     else pay[p.id] = up(meal[p.id] + car[p.id]);
   });
   const kanji = ps.some(p => p.id === st.kanji) ? st.kanji : (ps[0] && ps[0].id);
+  ps.forEach(p => { pay[p.id] += toNum(p.adj); });
   if (st.mode === 'kanji' && kanji) {
-    pay[kanji] = total - ps.filter(p => p.id !== kanji).reduce((a,p) => a + pay[p.id], 0);
+    pay[kanji] = total - ps.filter(p => p.id !== kanji).reduce((a,p) => a + pay[p.id], 0) + toNum((ps.find(p => p.id === kanji) || {}).adj);
   }
   const collected = ps.reduce((a,p) => a + pay[p.id], 0);
   return {unit, total, meal, car, pay, collected, diff: collected - total, warn, carInfo, kanji};
@@ -333,10 +339,12 @@ function renderResult(){
       <div class="ramt num ${recv?'recv':''}">${recv ? '<small>受け取る </small>' : ''}${yen(Math.abs(v))}<small>円</small></div>
       <div class="bar"><i class="${isK?'k':''}" style="width:${Math.min(100, Math.abs(v)/max*100).toFixed(1)}%"></i></div>
       <div class="rsub">${sub.join('・')}</div>
+      <div class="adj" data-p="${esc(p.id)}">${toNum(p.adj) ? `<span>手で調整 ${p.adj > 0 ? '＋' : '−'}${yen(Math.abs(p.adj))}円</span>` : '<span></span>'}<button type="button" data-d="-100" aria-label="${esc(pname(p,i))}を100円減らす">−100</button><button type="button" data-d="100" aria-label="${esc(pname(p,i))}を100円増やす">＋100</button></div>
     </div>`;
   }).join('') || '<p class="hint">人を追加してください。</p>';
   $('mbarText').textContent = r.warn.length ? '入力を確かめてください' : `${S.people.length}人で ${yen(r.total)}円`;
   $('sampleNote').hidden = !S.sample;
+  $('adjReset').hidden = !S.people.some(p => toNum(p.adj));
   updateCarSums();
   save();
 }
@@ -440,12 +448,19 @@ $('cars').addEventListener('click', e => {
   touch(); renderResult();
 });
 
+$('rows').addEventListener('click', e => {
+  const b = e.target.closest('[data-d]'); if (!b || viewing) return;
+  const p = S.people.find(x => x.id === b.closest('.adj').dataset.p); if (!p) return;
+  p.adj = toNum(p.adj) + Number(b.dataset.d); touch(); renderResult();
+});
+$('adjReset').onclick = () => { remember('手の調整を戻しました'); S.people.forEach(p => { p.adj = 0; }); touch(); renderResult(); };
+
 function resultText(){
   const r = calc(S);
   const lines = [`割り勘（お会計 ${yen(r.total)}円）`];
   S.people.forEach((p, i) => {
     const v = r.pay[p.id];
-    lines.push(`・${pname(p,i)}　${v < 0 ? '受け取る ' : ''}${yen(Math.abs(v))}円`);
+    lines.push(`・${pname(p,i)}　${v < 0 ? '受け取る ' : ''}${yen(Math.abs(v))}円${toNum(p.adj) ? `（調整 ${p.adj > 0 ? '＋' : '−'}${yen(Math.abs(p.adj))}円）` : ''}`);
   });
   if (S.carOn) S.cars.forEach((c, i) => { const info = r.carInfo[i]; if (info && info.cost > 0 && info.ok) lines.push(`車代：${nameOf(c.driver)}さんの車 ${yen(toNum(c.km))}km×${yen(toNum(c.rate))}円${toNum(c.extra) ? '＋' + yen(toNum(c.extra)) + '円' : ''}${info.fee ? '＋運転のお礼' + yen(info.fee) + '円' : ''} ＝ ${yen(info.cost)}円`); });
   lines.push(`（${yen(r.unit)}円単位${S.mode === 'kanji' ? '、端数は' + nameOf(r.kanji) + 'が調整' : '、切り上げ・余り ' + yen(Math.max(0, r.diff)) + '円'}）`);
@@ -465,7 +480,7 @@ const b64e = str => { const by = new TextEncoder().encode(str); let bin = ''; by
 const b64d = s => { s = s.replace(/-/g,'+').replace(/_/g,'/'); while (s.length % 4) s += '='; const bin = atob(s); return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))); };
 function shareLink(){
   const keep = {v:1, total:S.total, unit:S.unit, mode:S.mode, kanji:S.kanji, carOn:S.carOn,
-    people:S.people.map(p => ({id:p.id, name:p.name, t:p.t, w:p.w, f:p.f})),
+    people:S.people.map(p => ({id:p.id, name:p.name, t:p.t, w:p.w, f:p.f, adj:toNum(p.adj)})),
     cars:S.carOn ? S.cars.map(c => ({id:c.id, driver:c.driver, km:c.km, rate:c.rate, extra:c.extra, fee:c.fee, riders:c.riders})) : []};
   const onPages = /github\.io$/.test(location.hostname);
   const base = onPages ? location.origin + location.pathname : PAGES_URL;
@@ -475,7 +490,7 @@ function readShared(){
   const m = /^#d=([A-Za-z0-9_-]+)$/.exec(location.hash || '');
   if (!m) return null;
   try { const st = JSON.parse(b64d(m[1])); if (!st || !Array.isArray(st.people)) return null;
-    st.people = st.people.slice(0, 60).map(p => ({id:String(p.id), name:String(p.name ?? '').slice(0,20), t:p.t === 'f' ? 'f' : 'w', w:toNum(p.w), f:toNum(p.f)}));
+    st.people = st.people.slice(0, 60).map(p => ({id:String(p.id), name:String(p.name ?? '').slice(0,20), t:p.t === 'f' ? 'f' : 'w', w:toNum(p.w), f:toNum(p.f), adj:toNum(p.adj)}));
     st.cars = Array.isArray(st.cars) ? st.cars.slice(0, 10).map(c => ({id:String(c.id), driver:String(c.driver ?? ''), km:toNum(c.km), rate:toNum(c.rate), extra:toNum(c.extra), fee:toNum(c.fee), riders:Array.isArray(c.riders) ? c.riders.map(String) : []})) : [];
     st.total = toNum(st.total); st.unit = [1,10,100,500,1000].includes(toNum(st.unit)) ? toNum(st.unit) : 100;
     st.mode = st.mode === 'ceil' ? 'ceil' : 'kanji'; st.kanji = String(st.kanji ?? ''); st.carOn = !!st.carOn; st.sample = false;
