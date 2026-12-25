@@ -52,6 +52,12 @@ button.ghost{border-color:transparent;background:transparent;color:var(--mute)}
 .car input,.car select{background:var(--panel)}
 .car .chip{background:var(--panel)}
 .carsum{font-size:14px;color:var(--mute)}
+.riders{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-top:4px}
+.rider{display:flex;align-items:center;gap:8px;min-height:44px;padding:6px 10px;border:2px solid var(--line);border-radius:10px;background:var(--panel);color:var(--ink);cursor:pointer;font-size:15px}
+.rider input{width:22px;height:22px;accent-color:var(--acc);flex:none;margin:0}
+.rider.on{border-color:var(--acc);background:var(--accbg);font-weight:700}
+.rider .st{margin-left:auto;font-size:12px;color:var(--mute);font-weight:400;white-space:nowrap}
+.rider.on .st{color:var(--acc);font-weight:700}
 .carsum b{color:var(--ink)}
 .hint{font-size:13px;color:var(--mute);margin:6px 0 0}
 .switch{display:flex;align-items:center;gap:10px;font-size:16px;color:var(--ink);min-height:44px;cursor:pointer}
@@ -324,9 +330,9 @@ function renderCars(){
         <div><label for="fee-${esc(c.id)}">運転のお礼（円）</label><input id="fee-${esc(c.id)}" data-cf="fee" inputmode="numeric" value="${esc(c.fee||'')}" placeholder="0"></div>
       </div>
       <div><button class="maplink" type="button" data-act="map">地図で距離を求める</button>${c.route && c.route.pts ? `<span class="carsum">　${esc(c.route.pts.map(x => x.name).join(' → '))}${c.route.round ? '（往復）' : ''}</span>` : ''}</div>
-      <div><label>乗った人（タップで切り替え）</label>
-        <div class="chips" role="group" aria-label="乗った人">
-          ${S.people.filter(p => p.id !== c.driver).map(p => `<button type="button" class="chip" data-act="rider" data-p="${esc(p.id)}" aria-pressed="${(c.riders||[]).includes(p.id)}">${esc(nameOf(p.id))}</button>`).join('') || '<span class="carsum">ほかに人がいません</span>'}
+      <div><label>この車に乗った人にチェックを付けてください（<span data-rcount>${S.people.filter(p => p.id !== c.driver && (c.riders||[]).includes(p.id)).length}</span>人）</label>
+        <div class="riders" role="group" aria-label="この車に乗った人">
+          ${S.people.filter(p => p.id !== c.driver).map(p => { const on = (c.riders||[]).includes(p.id); return `<label class="rider ${on ? 'on' : ''}"><input type="checkbox" data-rider="${esc(p.id)}" ${on ? 'checked' : ''}><span data-name="${esc(p.id)}">${esc(nameOf(p.id))}</span><span class="st">${on ? '乗った' : '乗っていない'}</span></label>`; }).join('') || '<span class="carsum">ほかに人がいません</span>'}
         </div></div>
       <div class="carsum" data-carsum></div>
     </div>`).join('');
@@ -471,7 +477,7 @@ $('people').addEventListener('click', e => {
 function refreshCarNames(){
   document.querySelectorAll('.car').forEach(box => {
     box.querySelectorAll('[data-cf=driver] option[value]').forEach(o => { if (o.value) o.textContent = nameOf(o.value); });
-    box.querySelectorAll('[data-act=rider]').forEach(b => { b.textContent = nameOf(b.dataset.p); });
+    box.querySelectorAll('[data-name]').forEach(b => { b.textContent = nameOf(b.dataset.name); });
   });
 }
 $('addPerson').onclick = () => {
@@ -498,7 +504,15 @@ $('cars').addEventListener('input', e => {
   c[f] = toNum(el.value); touch(); renderResult();
 });
 $('cars').addEventListener('change', e => {
-  const el = e.target; if (el.dataset.cf !== 'driver') return;
+  const el = e.target;
+  if (el.dataset.rider) {
+    const box = el.closest('.car'), c = S.cars.find(x => x.id === box.dataset.car); if (!c) return;
+    const id = el.dataset.rider; c.riders = (c.riders || []).filter(r => r !== id); if (el.checked) c.riders.push(id);
+    const lab = el.closest('.rider'); lab.classList.toggle('on', el.checked); lab.querySelector('.st').textContent = el.checked ? '乗った' : '乗っていない';
+    box.querySelector('[data-rcount]').textContent = c.riders.filter(r => r !== c.driver && S.people.some(p => p.id === r)).length;
+    touch(); renderResult(); return;
+  }
+  if (el.dataset.cf !== 'driver') return;
   const c = S.cars.find(x => x.id === el.closest('.car').dataset.car); if (!c) return;
   const old = c.driver; c.driver = el.value;
   c.riders = (c.riders||[]).filter(r => r !== c.driver);
@@ -508,11 +522,7 @@ $('cars').addEventListener('change', e => {
 $('cars').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const c = S.cars.find(x => x.id === b.closest('.car').dataset.car); if (!c) return;
-  if (b.dataset.act === 'rider') {
-    const id = b.dataset.p; c.riders = c.riders || [];
-    c.riders = c.riders.includes(id) ? c.riders.filter(r => r !== id) : c.riders.concat(id);
-    b.setAttribute('aria-pressed', String(c.riders.includes(id)));
-  } else if (b.dataset.act === 'map') {
+  if (b.dataset.act === 'map') {
     openMap(c); return;
   } else if (b.dataset.act === 'delcar') {
     remember('車を消しました');
