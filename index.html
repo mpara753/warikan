@@ -70,6 +70,12 @@ button.ghost{border-color:transparent;background:transparent;color:var(--mute)}
 .bar{grid-column:1/-1;height:6px;background:var(--soft);border-radius:4px;overflow:hidden}
 .bar i{display:block;height:100%;background:var(--ink)}
 .bar i.k{background:var(--acc)}
+.hist{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;border-top:1px solid var(--line);padding:8px 0}
+.hist:first-child{border-top:0}
+.hist b{display:block;overflow-wrap:anywhere}
+.hist small{display:block;color:var(--mute);font-size:13px}
+.hist.cur{background:var(--accbg);border-radius:10px;padding:8px}
+#evTitleView{font-size:15px;color:var(--mute);margin:-4px 0 10px}
 .adj{grid-column:1/-1;display:flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
 .adj button{min-height:40px;min-width:64px;padding:4px 10px;font-size:15px;font-weight:700;background:var(--soft)}
 .adj span{font-size:13px;color:var(--acc);font-weight:700;margin-right:auto}
@@ -118,6 +124,11 @@ body.view #res{position:static}
 <main>
   <div style="display:grid;gap:16px">
     <section>
+      <h2>いつ・どんな集まり？</h2>
+      <div class="grid2" style="margin-bottom:14px">
+        <div><label for="evDate">日付</label><input type="date" id="evDate"></div>
+        <div><label for="evTitle">集まりの名前</label><input type="text" id="evTitle" maxlength="40" placeholder="例：会社の忘年会"></div>
+      </div>
       <h2>お会計の合計</h2>
       <div class="total"><input id="total" inputmode="numeric" aria-label="お会計の合計（円）" autocomplete="off"><span>円</span></div>
       <p class="sample" id="sampleNote"><span>最初は例の数字が入っています。</span><button id="clearAll" type="button">空にして始める</button></p>
@@ -152,10 +163,22 @@ body.view #res{position:static}
       </div>
       <p class="hint">「幹事がぴったりに合わせる」では、幹事以外の人を切り上げて、幹事の額で合計をちょうどにします。</p>
     </section>
+
+    <section id="histSec">
+      <h2><span>割り勘の履歴</span><span class="tag" id="histCount"></span></h2>
+      <p class="hint" id="histState" style="margin:0 0 8px"></p>
+      <div class="add" style="margin:0 0 10px">
+        <button class="pri" id="histSave" type="button">この割り勘を履歴に残す</button>
+        <button id="histNew" type="button">新しい割り勘を始める</button>
+      </div>
+      <div id="histList"></div>
+      <p class="hint">履歴は、このブラウザの中にだけ残ります。ほかの端末からは見えません。</p>
+    </section>
   </div>
 
   <section id="res" aria-live="polite">
     <h2>ひとりずつの支払い</h2>
+    <p id="evTitleView" hidden></p>
     <p class="check" id="check"></p>
     <div id="rows"></div>
     <p class="hint" id="adjHint">「−100」「＋100」で、比率を変えずに一人ずつの金額を手で調整できます。幹事以外を変えると、その分は幹事の額で合わせます。<button class="ghost" id="adjReset" type="button" hidden>手の調整をすべて戻す</button></p>
@@ -198,7 +221,7 @@ const nid = () => 'p' + (Date.now().toString(36)) + (seq++);
 function sample(){
   const ids = ['a','b','c','d','e'];
   return {
-    v:1, sample:true, total:18400, unit:100, mode:'kanji', kanji:'a', carOn:true,
+    v:1, sample:true, date:'', title:'忘年会（例）', total:18400, unit:100, mode:'kanji', kanji:'a', carOn:true,
     people:[
       {id:'a',name:'幹事',t:'w',w:1,f:0},
       {id:'b',name:'Aさん',t:'w',w:1,f:0},
@@ -210,7 +233,7 @@ function sample(){
   };
 }
 function blank(){
-  return {v:1, sample:false, total:0, unit:100, mode:'kanji', kanji:'a', carOn:false,
+  return {v:1, sample:false, date:today(), title:'', total:0, unit:100, mode:'kanji', kanji:'a', carOn:false,
     people:[{id:'a',name:'',t:'w',w:1,f:0},{id:'b',name:'',t:'w',w:1,f:0}], cars:[]};
 }
 function load(){ try { const s = JSON.parse(localStorage.getItem(KEY)); return s && Array.isArray(s.people) ? s : null; } catch(e){ return null; } }
@@ -345,25 +368,76 @@ function renderResult(){
   $('mbarText').textContent = r.warn.length ? '入力を確かめてください' : `${S.people.length}人で ${yen(r.total)}円`;
   $('sampleNote').hidden = !S.sample;
   $('adjReset').hidden = !S.people.some(p => toNum(p.adj));
+  const evt = [S.date ? fmtDay(S.date) : '', (S.title || '').trim()].filter(Boolean).join('　');
+  $('evTitleView').hidden = !evt; $('evTitleView').textContent = evt;
+  syncHistory(); renderHistory();
   updateCarSums();
   save();
 }
 function renderAll(){
   $('total').value = S.total ? yen(S.total) : '';
+  $('evDate').value = S.date || ''; $('evTitle').value = S.title || '';
   $('unit').value = String(S.unit); $('mode').value = S.mode;
   renderPeople(); renderKanji(); renderCars(); renderResult();
 }
 
+/* ---------- 履歴 ---------- */
+const HKEY = 'warikan-history-v1';
+let H = (() => { try { const h = JSON.parse(localStorage.getItem(HKEY)); return Array.isArray(h) ? h : []; } catch(e){ return []; } })();
+const saveH = () => { try { localStorage.setItem(HKEY, JSON.stringify(H)); } catch(e){} };
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`; };
+const fmtDay = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); if (!m) return '日付なし'; const d = new Date(+m[1], +m[2]-1, +m[3]); return `${d.getFullYear()}年${d.getMonth()+1}月${d.getDate()}日（${'日月火水木金土'[d.getDay()]}）`; };
+const shortDay = s => { const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s || ''); return m ? `${+m[2]}/${+m[3]}` : ''; };
+function snapState(){ const c = JSON.parse(JSON.stringify(S)); delete c.hid; c.sample = false; return c; }
+function syncHistory(){
+  if (!S.hid || viewing) return;
+  const e = H.find(x => x.hid === S.hid); if (!e) { delete S.hid; return; }
+  e.state = snapState(); e.updatedAt = Date.now(); saveH();
+}
+function renderHistory(){
+  const list = H.slice().sort((a,b) => ((b.state.date||'') + b.updatedAt).localeCompare((a.state.date||'') + a.updatedAt));
+  const inH = !!(S.hid && H.some(x => x.hid === S.hid));
+  $('histCount').textContent = H.length ? H.length + '件' : '';
+  $('histSave').hidden = inH;
+  $('histState').textContent = inH ? 'いま開いている割り勘は履歴に残っています。変えた内容は履歴にも自動で反映されます。' : 'いまの割り勘はまだ履歴に残していません。';
+  $('histList').innerHTML = list.map(e => { const r = calc(e.state); return `<div class="hist ${e.hid === S.hid ? 'cur' : ''}">
+      <div><b>${esc(e.state.title || '名前なしの割り勘')}</b><small>${esc(fmtDay(e.state.date))}・${yen(r.total)}円・${e.state.people.length}人</small></div>
+      ${e.hid === S.hid ? '<span class="tag">表示中</span>' : `<button type="button" data-hopen="${esc(e.hid)}">開く</button>`}
+      <button class="ghost" type="button" data-hdel="${esc(e.hid)}">消す</button>
+    </div>`; }).join('') || '<p class="hint">まだありません。</p>';
+}
+$('histSave').onclick = () => {
+  if (!S.date) S.date = today();
+  const hid = 'h' + Date.now().toString(36) + Math.random().toString(36).slice(2,6);
+  S.hid = hid; H.push({hid, createdAt: Date.now(), updatedAt: Date.now(), state: snapState()}); saveH();
+  touch(); renderAll();
+  $('toastText').textContent = '履歴に残しました'; $('undo').hidden = true; $('toast').hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; $('undo').hidden = false; }, 4000);
+};
+$('histNew').onclick = () => { remember('新しい割り勘にしました'); S = blank(); renderAll(); window.scrollTo({top:0}); };
+$('histList').addEventListener('click', e => {
+  const o = e.target.closest('[data-hopen]'), d = e.target.closest('[data-hdel]');
+  if (o) { const en = H.find(x => x.hid === o.dataset.hopen); if (!en) return; remember('履歴の割り勘を開きました'); S = JSON.parse(JSON.stringify(en.state)); S.hid = en.hid; renderAll(); window.scrollTo({top:0}); }
+  if (d) {
+    if (!d.dataset.sure) { d.dataset.sure = '1'; d.textContent = '本当に消す'; return; }
+    const en = H.find(x => x.hid === d.dataset.hdel); if (!en) return;
+    remember('「' + (en.state.title || '名前なしの割り勘') + '」を履歴から消しました');
+    H = H.filter(x => x !== en); saveH(); if (S.hid === en.hid) delete S.hid; renderAll();
+  }
+});
+
 /* ---------- 操作 ---------- */
 const touch = () => { S.sample = false; };
 function remember(msg){
-  undoState = JSON.stringify(S);
+  undoState = JSON.stringify({S, H});
   $('undo').hidden = false;
   $('toastText').textContent = msg; $('toast').hidden = false;
   clearTimeout(toastTimer); toastTimer = setTimeout(() => { $('toast').hidden = true; }, 7000);
 }
-$('undo').onclick = () => { if (!undoState) return; S = JSON.parse(undoState); undoState = null; $('toast').hidden = true; renderAll(); };
+$('undo').onclick = () => { if (!undoState) return; const u = JSON.parse(undoState); S = u.S; H = u.H; saveH(); undoState = null; $('toast').hidden = true; renderAll(); };
 
+$('evDate').addEventListener('input', e => { S.date = e.target.value; touch(); renderResult(); });
+$('evTitle').addEventListener('input', e => { S.title = e.target.value; touch(); renderResult(); });
 $('total').addEventListener('input', e => { S.total = toNum(e.target.value); touch(); renderResult(); });
 $('total').addEventListener('blur', e => { e.target.value = S.total ? yen(S.total) : ''; });
 $('total').addEventListener('focus', e => { e.target.value = S.total ? String(S.total) : ''; });
@@ -457,7 +531,8 @@ $('adjReset').onclick = () => { remember('手の調整を戻しました'); S.pe
 
 function resultText(){
   const r = calc(S);
-  const lines = [`割り勘（お会計 ${yen(r.total)}円）`];
+  const head = [shortDay(S.date), (S.title || '').trim()].filter(Boolean).join(' ');
+  const lines = [`割り勘（${head ? head + '・' : ''}お会計 ${yen(r.total)}円）`];
   S.people.forEach((p, i) => {
     const v = r.pay[p.id];
     lines.push(`・${pname(p,i)}　${v < 0 ? '受け取る ' : ''}${yen(Math.abs(v))}円${toNum(p.adj) ? `（調整 ${p.adj > 0 ? '＋' : '−'}${yen(Math.abs(p.adj))}円）` : ''}`);
@@ -479,7 +554,7 @@ const PAGES_URL = 'https://mpara753.github.io/warikan/';
 const b64e = str => { const by = new TextEncoder().encode(str); let bin = ''; by.forEach(b => bin += String.fromCharCode(b)); return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
 const b64d = s => { s = s.replace(/-/g,'+').replace(/_/g,'/'); while (s.length % 4) s += '='; const bin = atob(s); return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))); };
 function shareLink(){
-  const keep = {v:1, total:S.total, unit:S.unit, mode:S.mode, kanji:S.kanji, carOn:S.carOn,
+  const keep = {v:1, date:S.date || '', title:S.title || '', total:S.total, unit:S.unit, mode:S.mode, kanji:S.kanji, carOn:S.carOn,
     people:S.people.map(p => ({id:p.id, name:p.name, t:p.t, w:p.w, f:p.f, adj:toNum(p.adj)})),
     cars:S.carOn ? S.cars.map(c => ({id:c.id, driver:c.driver, km:c.km, rate:c.rate, extra:c.extra, fee:c.fee, riders:c.riders})) : []};
   const onPages = /github\.io$/.test(location.hostname);
@@ -493,6 +568,7 @@ function readShared(){
     st.people = st.people.slice(0, 60).map(p => ({id:String(p.id), name:String(p.name ?? '').slice(0,20), t:p.t === 'f' ? 'f' : 'w', w:toNum(p.w), f:toNum(p.f), adj:toNum(p.adj)}));
     st.cars = Array.isArray(st.cars) ? st.cars.slice(0, 10).map(c => ({id:String(c.id), driver:String(c.driver ?? ''), km:toNum(c.km), rate:toNum(c.rate), extra:toNum(c.extra), fee:toNum(c.fee), riders:Array.isArray(c.riders) ? c.riders.map(String) : []})) : [];
     st.total = toNum(st.total); st.unit = [1,10,100,500,1000].includes(toNum(st.unit)) ? toNum(st.unit) : 100;
+    st.date = /^\d{4}-\d{2}-\d{2}$/.test(st.date || '') ? st.date : ''; st.title = String(st.title ?? '').slice(0, 40);
     st.mode = st.mode === 'ceil' ? 'ceil' : 'kanji'; st.kanji = String(st.kanji ?? ''); st.carOn = !!st.carOn; st.sample = false;
     return st;
   } catch(e){ return null; }
@@ -508,7 +584,7 @@ $('share').onclick = () => {
   } else copy();
 };
 $('editShared').onclick = () => {
-  viewing = false; document.body.classList.remove('view'); $('viewBanner').hidden = true;
+  viewing = false; document.body.classList.remove('view'); $('viewBanner').hidden = true; delete S.hid;
   try { history.replaceState(null, '', location.pathname + location.search); } catch(e){}
   save(); renderAll();
 };
