@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>割り勘計算</title>
-<meta name="claude:search" content="食事代を人数で分ける割り勘計算のページです。人ごとに比率や固定額を決めて傾斜をつけ、車を出した人のガソリン代を、地図で出発地と目的地を選んで求めた距離から計算し、同乗者で負担できます。100円単位などの丸めと端数を誰が持つかを選べ、結果を文字でコピーしたり、同じ内訳を見られるリンクを送ったりできます。白いパネルと灰色の地に赤いアクセントのシンプルな見た目です。">
+<meta name="claude:search" content="食事代を人数で分ける割り勘計算のページです。人ごとに比率や固定額を決めて傾斜をつけ、車を出した人のガソリン代と運転のお礼を、地図で出発地と目的地を選んで求めた距離から計算し、同乗者で負担できます。100円単位などの丸めと端数を誰が持つかを選べ、結果を文字でコピーしたり、同じ内訳を見られるリンクを送ったりできます。白いパネルと灰色の地に赤いアクセントのシンプルな見た目です。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -134,7 +134,7 @@ body.view #res{position:static}
       <label class="switch"><input type="checkbox" id="carOn"> 車を出した人がいる</label>
       <div id="cars"></div>
       <div class="add" id="carAddWrap"><button id="addCar" type="button">＋ 車を追加</button></div>
-      <p class="hint" id="carHint">「地図で距離を求める」で出発地と目的地を選ぶと、走った距離が自動で入ります（GitHub Pagesに置いた版で使えます）。車代は「走った距離 × 1kmあたりの料金 ＋ 高速代・駐車場代」です。乗った人で同じだけ出し合い、その分は運転した人の支払いから引きます。1kmあたりの目安は、燃費12km/L・ガソリン170円/Lなら約14円です。</p>
+      <p class="hint" id="carHint">「地図で距離を求める」で出発地と目的地を選ぶと、走った距離が自動で入ります（GitHub Pagesに置いた版で使えます）。車代は「走った距離 × 1kmあたりの料金 ＋ 高速代・駐車場代 ＋ 運転のお礼」です。運転のお礼は、お酒を飲めず運転してくれた人への手間賃で、最初は1台1,000円にしています。乗った人で同じだけ出し合い、その分は運転した人の支払いから引きます。1kmあたりの料金は「ガソリンの値段 ÷ 燃費」で、たとえば1L 175円・燃費10km/Lなら約18円です。</p>
     </section>
 
     <section>
@@ -201,7 +201,7 @@ function sample(){
       {id:'d',name:'Cさん',t:'w',w:0.5,f:0},
       {id:'e',name:'Dさん',t:'f',w:1,f:2000}
     ],
-    cars:[{id:'k1',driver:'b',km:60,rate:20,extra:0,riders:ids.filter(i=>i!=='b')}]
+    cars:[{id:'k1',driver:'b',km:60,rate:20,extra:0,fee:1000,riders:ids.filter(i=>i!=='b')}]
   };
 }
 function blank(){
@@ -229,10 +229,10 @@ function calc(st){
   const meal = {}, car = {}, carInfo = [];
   ps.forEach(p => { meal[p.id] = p.t === 'f' ? Math.max(0,toNum(p.f)) : (W > 0 ? pool * Math.max(0,toNum(p.w)) / W : 0); car[p.id] = 0; });
   if (st.carOn) st.cars.forEach((c, ci) => {
-    const cost = Math.max(0,toNum(c.km)) * Math.max(0,toNum(c.rate)) + Math.max(0,toNum(c.extra));
+    const gas = Math.max(0,toNum(c.km)) * Math.max(0,toNum(c.rate)) + Math.max(0,toNum(c.extra)), fee = Math.max(0,toNum(c.fee)), cost = gas + fee;
     const riders = (c.riders || []).filter(r => r !== c.driver && r in meal);
     const ok = c.driver in meal;
-    carInfo.push({cost, n: riders.length, each: riders.length ? cost / riders.length : 0, ok});
+    carInfo.push({cost, gas, fee, n: riders.length, each: riders.length ? cost / riders.length : 0, ok});
     if (!ok) { if (cost > 0) warn.push((ci+1) + '台目の車の運転した人を選んでください。'); return; }
     if (!riders.length) { if (cost > 0) warn.push((ci+1) + '台目の車に乗った人がいません。'); return; }
     riders.forEach(r => car[r] += cost / riders.length);
@@ -292,6 +292,7 @@ function renderCars(){
         <div><label for="km-${esc(c.id)}">走った距離（km）</label><input id="km-${esc(c.id)}" data-cf="km" type="number" inputmode="decimal" min="0" step="0.1" value="${esc(c.km)}"></div>
         <div><label for="rate-${esc(c.id)}">1kmあたり（円）</label><input id="rate-${esc(c.id)}" data-cf="rate" type="number" inputmode="decimal" min="0" step="1" value="${esc(c.rate)}"></div>
         <div><label for="ex-${esc(c.id)}">高速代・駐車場代（円）</label><input id="ex-${esc(c.id)}" data-cf="extra" inputmode="numeric" value="${esc(c.extra||'')}" placeholder="0"></div>
+        <div><label for="fee-${esc(c.id)}">運転のお礼（円）</label><input id="fee-${esc(c.id)}" data-cf="fee" inputmode="numeric" value="${esc(c.fee||'')}" placeholder="0"></div>
       </div>
       <div><button class="maplink" type="button" data-act="map">地図で距離を求める</button>${c.route && c.route.pts ? `<span class="carsum">　${esc(c.route.pts.map(x => x.name).join(' → '))}${c.route.round ? '（往復）' : ''}</span>` : ''}</div>
       <div><label>乗った人（タップで切り替え）</label>
@@ -307,7 +308,7 @@ function updateCarSums(){
   const r = calc(S);
   document.querySelectorAll('[data-carsum]').forEach((el, i) => {
     const c = S.cars[i], info = r.carInfo[i]; if (!c || !info) return;
-    el.innerHTML = `車代 <b class="num">${yen(info.cost)}円</b>` + (info.n ? `　→ ${info.n}人で割って1人 <b class="num">約${yen(info.each)}円</b>` : '');
+    el.innerHTML = `車代 <b class="num">${yen(info.cost)}円</b>` + (info.fee ? `（ガソリンなど ${yen(info.gas)}円＋運転のお礼 ${yen(info.fee)}円）` : '') + (info.n ? `　→ ${info.n}人で割って1人 <b class="num">約${yen(info.each)}円</b>` : '');
   });
 }
 function renderResult(){
@@ -404,7 +405,7 @@ $('clearAll').onclick = () => { remember('空にしました'); S = blank(); ren
 function newCar(){
   const driver = S.people.find(p => !S.cars.some(c => c.driver === p.id));
   const d = driver ? driver.id : '';
-  return {id: nid(), driver: d, km: 0, rate: 20, extra: 0, riders: S.people.map(p => p.id).filter(i => i !== d)};
+  return {id: nid(), driver: d, km: 0, rate: 20, extra: 0, fee: 1000, riders: S.people.map(p => p.id).filter(i => i !== d)};
 }
 $('carOn').onchange = e => { S.carOn = e.target.checked; if (S.carOn && !S.cars.length) S.cars.push(newCar()); touch(); renderCars(); renderResult(); };
 $('addCar').onclick = () => { S.cars.push(newCar()); touch(); renderCars(); renderResult(); };
@@ -446,7 +447,7 @@ function resultText(){
     const v = r.pay[p.id];
     lines.push(`・${pname(p,i)}　${v < 0 ? '受け取る ' : ''}${yen(Math.abs(v))}円`);
   });
-  if (S.carOn) S.cars.forEach((c, i) => { const info = r.carInfo[i]; if (info && info.cost > 0 && info.ok) lines.push(`車代：${nameOf(c.driver)}さんの車 ${yen(toNum(c.km))}km×${yen(toNum(c.rate))}円${toNum(c.extra) ? '＋' + yen(toNum(c.extra)) + '円' : ''} ＝ ${yen(info.cost)}円`); });
+  if (S.carOn) S.cars.forEach((c, i) => { const info = r.carInfo[i]; if (info && info.cost > 0 && info.ok) lines.push(`車代：${nameOf(c.driver)}さんの車 ${yen(toNum(c.km))}km×${yen(toNum(c.rate))}円${toNum(c.extra) ? '＋' + yen(toNum(c.extra)) + '円' : ''}${info.fee ? '＋運転のお礼' + yen(info.fee) + '円' : ''} ＝ ${yen(info.cost)}円`); });
   lines.push(`（${yen(r.unit)}円単位${S.mode === 'kanji' ? '、端数は' + nameOf(r.kanji) + 'が調整' : '、切り上げ・余り ' + yen(Math.max(0, r.diff)) + '円'}）`);
   return lines.join('\n');
 }
@@ -465,7 +466,7 @@ const b64d = s => { s = s.replace(/-/g,'+').replace(/_/g,'/'); while (s.length %
 function shareLink(){
   const keep = {v:1, total:S.total, unit:S.unit, mode:S.mode, kanji:S.kanji, carOn:S.carOn,
     people:S.people.map(p => ({id:p.id, name:p.name, t:p.t, w:p.w, f:p.f})),
-    cars:S.carOn ? S.cars.map(c => ({id:c.id, driver:c.driver, km:c.km, rate:c.rate, extra:c.extra, riders:c.riders})) : []};
+    cars:S.carOn ? S.cars.map(c => ({id:c.id, driver:c.driver, km:c.km, rate:c.rate, extra:c.extra, fee:c.fee, riders:c.riders})) : []};
   const onPages = /github\.io$/.test(location.hostname);
   const base = onPages ? location.origin + location.pathname : PAGES_URL;
   return base + '#d=' + b64e(JSON.stringify(keep));
@@ -475,7 +476,7 @@ function readShared(){
   if (!m) return null;
   try { const st = JSON.parse(b64d(m[1])); if (!st || !Array.isArray(st.people)) return null;
     st.people = st.people.slice(0, 60).map(p => ({id:String(p.id), name:String(p.name ?? '').slice(0,20), t:p.t === 'f' ? 'f' : 'w', w:toNum(p.w), f:toNum(p.f)}));
-    st.cars = Array.isArray(st.cars) ? st.cars.slice(0, 10).map(c => ({id:String(c.id), driver:String(c.driver ?? ''), km:toNum(c.km), rate:toNum(c.rate), extra:toNum(c.extra), riders:Array.isArray(c.riders) ? c.riders.map(String) : []})) : [];
+    st.cars = Array.isArray(st.cars) ? st.cars.slice(0, 10).map(c => ({id:String(c.id), driver:String(c.driver ?? ''), km:toNum(c.km), rate:toNum(c.rate), extra:toNum(c.extra), fee:toNum(c.fee), riders:Array.isArray(c.riders) ? c.riders.map(String) : []})) : [];
     st.total = toNum(st.total); st.unit = [1,10,100,500,1000].includes(toNum(st.unit)) ? toNum(st.unit) : 100;
     st.mode = st.mode === 'ceil' ? 'ceil' : 'kanji'; st.kanji = String(st.kanji ?? ''); st.carOn = !!st.carOn; st.sample = false;
     return st;
