@@ -2866,7 +2866,7 @@ function resultText(){
   const lines = [`割り勘（${head ? head + '・' : ''}お会計 ${yen(r.total)}円）`];
   S.people.forEach((p, i) => {
     const v = r.pay[p.id];
-    lines.push(`・${pname(p,i)}　${v < 0 ? '受け取る ' : ''}${yen(Math.abs(v))}円${toNum(p.adj) ? `（調整 ${p.adj > 0 ? '＋' : '−'}${yen(Math.abs(p.adj))}円）` : ''}`);
+    lines.push(`・${pname(p,i)}　${v < 0 ? '受け取る ' : ''}${yen(Math.abs(v))}円${r.car[p.id] > 0.5 ? '(車代含む)' : ''}${toNum(p.adj) ? `（調整 ${p.adj > 0 ? '＋' : '−'}${yen(Math.abs(p.adj))}円）` : ''}`);
   });
   if (S.carOn) S.cars.forEach((c, i) => { const info = r.carInfo[i]; if (info && info.cost > 0 && info.ok) lines.push(`車代：${nameOf(c.driver)}さんの車 ${toNum(c.km)}km÷燃費${ep(c).eff}km/L×ガソリン${yen(ep(c).price)}円/L${toNum(c.extra) ? '＋' + yen(toNum(c.extra)) + '円' : ''}${info.fee ? '＋運転のお礼' + yen(info.fee) + '円' : ''} ＝ ${yen(info.cost)}円`); });
   lines.push(`（${yen(r.unit)}円単位${S.mode === 'kanji' ? '、端数は' + nameOf(r.kanji) + 'が調整' : '、切り上げ・余り ' + yen(Math.max(0, r.diff)) + '円'}）`);
