@@ -2989,34 +2989,51 @@ $('qrBtn').onclick = async () => {
 };
 /* ---------- 内訳を画像にする ---------- */
 function resultImage(){
-  const r = calc(S), W = 440, P = 22, SC = 3;
+  const r = calc(S), P = 22, SC = 3, MAXW = 440, MINC = 250, GAP = 18;
   const F = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans JP",sans-serif';
-  const C = {bg:'#ffffff', ink:'#111111', mute:'#5d5852', acc:'#c8371e', accbg:'#fbe7e2', line:'#e3ded7', soft:'#f6f4f0'};
+  const C = {bg:'#ffffff', ink:'#111111', mute:'#5d5852', acc:'#c8371e', accbg:'#fbe7e2', line:'#e3ded7'};
   const ctx0 = document.createElement('canvas').getContext('2d');
   const font = (sz, wt) => `${wt || 400} ${sz}px ${F}`;
+  const mw = (t, sz, wt) => { ctx0.font = font(sz, wt); return ctx0.measureText(String(t)).width; };
+  // 折り返しは「＋」「＝」「（」の前や空白のところで切り、それでも長いときだけ1文字ずつ切る
   const wrap = (text, sz, wt, maxW) => { ctx0.font = font(sz, wt); const out = []; let line = '';
-    for (const ch of String(text)) { if (ctx0.measureText(line + ch).width > maxW && line) { out.push(line); line = ch; } else line += ch; }
-    if (line) out.push(line); return out.length ? out : ['']; };
-  // 描く内容を先に組み立てて高さを決める
-  const ops = []; let y = P;
-  const text = (t, sz, wt, color, x, align) => ops.push({k:'t', t, sz, wt, color, x, y, align});
-  const title = (S.title || '').trim() || '割り勘の内訳', place = (S.place || '').trim();
-  wrap(title, 26, 800, W - P*2).forEach(l => { y += 32; text(l, 26, 800, C.acc, P); }); y += 4;
-  if (S.date) { y += 24; text(fmtDay(S.date), 17, 700, C.ink, P); }
-  if (place) wrap('場所：' + place, 17, 700, W - P*2).forEach(l => { y += 24; text(l, 17, 700, C.ink, P); });
-  y += 26; text(`お会計 ${yen(r.total)}円・${S.people.length}人`, 16, 400, C.mute, P);
-  y += 12; ops.push({k:'hr', y}); y += 4;
+    const fits = t => ctx0.measureText(t).width <= maxW;
+    String(text).split(/(?=[＋＝（・])|(?<=[ 、])/).forEach(tok => {
+      if (fits(line + tok)) { line += tok; return; }
+      if (line.trim()) { out.push(line.trimEnd()); line = ''; }
+      tok = tok.replace(/^ +/, '');
+      for (const ch of tok) { if (!fits(line + ch) && line) { out.push(line); line = ch; } else line += ch; }
+    });
+    if (line.trim()) out.push(line.trimEnd()); return out.length ? out : ['']; };
+  const tagW = tg => mw(tg, 12, 700) + 12;
+  // 行のデータ
   const drivers = S.carOn ? S.cars.map(c => c.driver) : [];
-  S.people.forEach((p, i) => {
-    const v = r.pay[p.id], ci = r.carInt[p.id] || 0, meal = v - ci;
-    const tags = [];
+  const rows = S.people.map((p, i) => {
+    const v = r.pay[p.id], ci = r.carInt[p.id] || 0, tags = [];
     if (S.mode === 'kanji' && p.id === r.kanji) tags.push('幹事');
     if (drivers.includes(p.id)) tags.push('運転');
-    const top = y + 6; y += 36;
-    ops.push({k:'row', y: top, name: pname(p,i), tags, amt: (v < 0 ? '受け取る ' : '') + yen(Math.abs(v)) + '円', recv: v < 0});
-    const sub = [(p.t === 'f' ? '金額指定 ' : '食事 ') + yen(meal) + '円'];
+    const sub = [(p.t === 'f' ? '金額指定 ' : '食事 ') + yen(v - ci) + '円'];
     if (ci) sub.push(ci > 0 ? `車代 ＋${yen(ci)}円` : `車代 −${yen(-ci)}円`);
-    y += 21; text(sub.join('・'), 14, 400, C.mute, P);
+    let name = pname(p, i); if (name.length > 12) name = name.slice(0, 11) + '…';
+    return {name, tags, amt: (v < 0 ? '受け取る ' : '') + yen(Math.abs(v)) + '円', recv: v < 0, sub: sub.join('・')};
+  });
+  // 名前の幅に合わせて金額の列を決め、画像の幅もそれに合わせて細くする
+  const nameW = Math.max(0, ...rows.map(o => mw(o.name, 19, 700) + o.tags.reduce((s, tg) => s + 8 + tagW(tg) - 3, 0)));
+  const amtW = Math.max(0, ...rows.map(o => mw(o.amt, 24, 800)));
+  const title = (S.title || '').trim() || '割り勘の内訳', place = (S.place || '').trim();
+  const head = [mw(title, 26, 800), S.date ? mw(fmtDay(S.date), 17, 700) : 0, place ? mw('場所：' + place, 17, 700) : 0, mw(`お会計 ${yen(r.total)}円・${S.people.length}人`, 16)];
+  const cw = Math.ceil(Math.min(MAXW - P*2, Math.max(MINC, nameW + GAP + amtW, ...rows.map(o => mw(o.sub, 14)), ...head)));
+  const W = cw + P*2, amtRight = P + Math.min(cw, nameW + GAP + amtW);
+  const ops = []; let y = P;
+  const text = (t, sz, wt, color) => ops.push({k:'t', t, sz, wt, color, y});
+  wrap(title, 26, 800, cw).forEach(l => { y += 32; text(l, 26, 800, C.acc); }); y += 4;
+  if (S.date) { y += 24; text(fmtDay(S.date), 17, 700, C.ink); }
+  if (place) wrap('場所：' + place, 17, 700, cw).forEach(l => { y += 24; text(l, 17, 700, C.ink); });
+  y += 26; text(`お会計 ${yen(r.total)}円・${S.people.length}人`, 16, 400, C.mute);
+  y += 12; ops.push({k:'hr', y});
+  rows.forEach(o => {
+    y += 36; ops.push({k:'row', y, o});
+    wrap(o.sub, 14, 400, cw).forEach(l => { y += 21; text(l, 14, 400, C.mute); });
     y += 11; ops.push({k:'hr', y});
   });
   const notes = [];
@@ -3024,26 +3041,21 @@ function resultImage(){
     notes.push(`車代：${nameOf(c.driver)}さんの車 ${toNum(c.km)}km÷燃費${ep(c).eff}km/L×ガソリン${yen(ep(c).price)}円/L${toNum(c.extra) ? '＋' + yen(toNum(c.extra)) + '円' : ''}${info.fee ? '＋運転のお礼' + yen(info.fee) + '円' : ''} ＝ ${yen(info.cost)}円`);
     if (info.n) notes.push(`1人あたりの車代：約${yen(info.each)}円（乗った${info.n}人で割り）`); });
   notes.push(`${yen(r.unit)}円単位${S.mode === 'kanji' ? '、端数は' + nameOf(r.kanji) + 'さんが調整' : '、切り上げで ' + yen(Math.max(0, r.diff)) + '円 余り'}`);
-  y += 6; notes.forEach(n => wrap(n, 13, 400, W - P*2).forEach(l => { y += 19; text(l, 13, 400, C.mute, P); }));
+  y += 6; notes.forEach(n => wrap(n, 13, 400, cw).forEach(l => { y += 19; text(l, 13, 400, C.mute); }));
   y += P;
   const cv = document.createElement('canvas'); cv.width = W * SC; cv.height = Math.ceil(y) * SC;
   const g = cv.getContext('2d'); g.scale(SC, SC);
   g.fillStyle = C.bg; g.fillRect(0, 0, W, y);
   g.fillStyle = C.acc; g.fillRect(0, 0, W, 6);
-  g.textBaseline = 'alphabetic';
-  ops.forEach(o => {
-    if (o.k === 't') { g.font = font(o.sz, o.wt); g.fillStyle = o.color; g.textAlign = o.align || 'left'; g.fillText(o.t, o.x, o.y); }
-    else if (o.k === 'hr') { g.fillStyle = C.line; g.fillRect(P, o.y, W - P*2, 1); }
-    else if (o.k === 'row') {
-      const by = o.y + 26;
-      g.textAlign = 'right'; g.font = font(24, 800); g.fillStyle = o.recv ? C.acc : C.ink;
-      g.fillText(o.amt, W - P, by); const aw = g.measureText(o.amt).width;
-      g.textAlign = 'left'; g.font = font(19, 700); g.fillStyle = C.ink;
-      let nm = o.name; const maxN = W - P*2 - aw - 16 - o.tags.length * 54;
-      while (nm.length > 1 && g.measureText(nm).width > maxN) nm = nm.slice(0, -1);
-      if (nm !== o.name) nm = nm.slice(0, -1) + '…';
-      g.fillText(nm, P, by); let x = P + g.measureText(nm).width + 8;
-      o.tags.forEach(tg => { g.font = font(12, 700); const tw = g.measureText(tg).width + 12;
+  ops.forEach(op => {
+    if (op.k === 't') { g.font = font(op.sz, op.wt); g.fillStyle = op.color; g.textAlign = 'left'; g.fillText(op.t, P, op.y); }
+    else if (op.k === 'hr') { g.fillStyle = C.line; g.fillRect(P, op.y, cw, 1); }
+    else {
+      const o = op.o, by = op.y;
+      g.textAlign = 'right'; g.font = font(24, 800); g.fillStyle = o.recv ? C.acc : C.ink; g.fillText(o.amt, amtRight, by);
+      g.textAlign = 'left'; g.font = font(19, 700); g.fillStyle = C.ink; g.fillText(o.name, P, by);
+      let x = P + g.measureText(o.name).width + 8;
+      o.tags.forEach(tg => { const tw = tagW(tg); g.font = font(12, 700);
         g.fillStyle = C.accbg; g.beginPath(); if (g.roundRect) g.roundRect(x, by - 16, tw, 20, 10); else g.rect(x, by - 16, tw, 20); g.fill();
         g.fillStyle = C.acc; g.fillText(tg, x + 6, by - 2); x += tw + 5; });
     }
