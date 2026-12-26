@@ -9,7 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@500;700;800&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#111,#f1ede8);--panel:light-dark(#fff,#23201d);--line:light-dark(#d2cdc6,#3a3530);--soft:light-dark(#f3f1ed,#2c2824);--mute:light-dark(#5d5852,#b3aca4);--acc:light-dark(#c8371e,#ef6a4f);--accbg:light-dark(#fbe7e2,#3c1f18);--ok:light-dark(#1d6b3a,#7fd39c)}
+:root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#111,#f1ede8);--panel:light-dark(#fff,#23201d);--line:light-dark(#d2cdc6,#3a3530);--soft:light-dark(#f3f1ed,#2c2824);--mute:light-dark(#5d5852,#b3aca4);--acc:light-dark(#c8371e,#ef6a4f);--accbg:light-dark(#fbe7e2,#3c1f18);--ok:light-dark(#1d6b3a,#7fd39c);--warn:light-dark(#8a4b00,#f2b45a);--warnbg:light-dark(#fff1d6,#3a2a10)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -72,6 +72,11 @@ button.ghost{border-color:transparent;background:transparent;color:var(--mute)}
 .check{font-size:14px;margin:0 0 10px;padding:8px 10px;border-radius:10px;background:var(--soft)}
 .check.ok{color:var(--ok)}
 .check.bad{color:var(--acc);background:var(--accbg);font-weight:700}
+.check.over,.check.short{border:2px solid;padding:10px 12px}
+.check.over{color:var(--warn);background:var(--warnbg);border-color:var(--warn)}
+.check.short{color:var(--acc);background:var(--accbg);border-color:var(--acc)}
+.check .ckbig{display:block;font-size:20px;font-weight:800;margin-bottom:2px}
+.check .cksub{display:block;font-size:13px;color:var(--ink);opacity:.8}
 .rrow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:10px 0;border-top:1px solid var(--line)}
 .rrow:first-child{border-top:0}
 .rname{font-weight:700;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
@@ -2690,8 +2695,8 @@ function renderResult(){
   if (r.warn.length) { ck.className = 'check bad'; ck.textContent = r.warn.join(' '); }
   else if (r.total <= 0) { ck.className = 'check'; ck.textContent = 'お会計の合計を入れてください。'; }
   else if (Math.abs(r.diff) < 0.5) { ck.className = 'check ok'; ck.textContent = sumTxt + '　ぴったりです'; }
-  else if (r.diff > 0) { ck.className = 'check'; ck.textContent = sumTxt + `　余り ${yen(r.diff)}円`; }
-  else { ck.className = 'check bad'; ck.textContent = sumTxt + `　${yen(-r.diff)}円 足りません`; }
+  else if (r.diff > 0) { ck.className = 'check over'; ck.innerHTML = `<span class="ckbig">⚠ ${yen(r.diff)}円 多く集まります</span><span class="cksub">${sumTxt}</span>`; }
+  else { ck.className = 'check short'; ck.innerHTML = `<span class="ckbig">⚠ ${yen(-r.diff)}円 足りません</span><span class="cksub">${sumTxt}</span>`; }
   const max = Math.max(1, ...S.people.map(p => Math.abs(r.pay[p.id])));
   const drivers = S.carOn ? S.cars.map(c => c.driver) : [];
   $('rows').innerHTML = S.people.map((p, i) => {
