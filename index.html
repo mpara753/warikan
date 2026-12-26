@@ -146,6 +146,7 @@ body.view #res{position:static}
       <div class="grid2" style="margin-bottom:14px">
         <div><label for="evDate">日付</label><input type="date" id="evDate"></div>
         <div><label for="evTitle">集まりの名前</label><input type="text" id="evTitle" maxlength="40" placeholder="例：会社の忘年会"></div>
+        <div><label for="evPlace">飲食場所</label><input type="text" id="evPlace" maxlength="40" placeholder="例：居酒屋〇〇 浜松駅前店"></div>
       </div>
       <h2>お会計の合計</h2>
       <div class="total"><input id="total" inputmode="numeric" aria-label="お会計の合計（円）" autocomplete="off"><span>円</span></div>
@@ -196,7 +197,6 @@ body.view #res{position:static}
 
   <section id="res" aria-live="polite">
     <h2>ひとりずつの支払い</h2>
-    <p class="hint" id="viewTip" hidden style="margin:-4px 0 10px">この画面は見るだけで、変えることはできません。</p>
     <p id="evTitleView" hidden></p>
     <p class="check" id="check"></p>
     <div id="rows"></div>
@@ -2562,7 +2562,7 @@ function sample(){
   };
 }
 function blank(){
-  return {v:1, sample:false, date:today(), title:'', total:0, unit:100, mode:'kanji', kanji:'a', carOn:false,
+  return {v:1, sample:false, date:today(), title:'', place:'', total:0, unit:100, mode:'kanji', kanji:'a', carOn:false,
     people:[{id:'a',name:'',t:'w',w:1,f:0},{id:'b',name:'',t:'w',w:1,f:0}], cars:[]};
 }
 function load(){ try { const s = JSON.parse(localStorage.getItem(KEY)); return s && Array.isArray(s.people) ? s : null; } catch(e){ return null; } }
@@ -2689,7 +2689,7 @@ function renderResult(){
     const isK = S.mode === 'kanji' && p.id === r.kanji;
     const sub = [];
     sub.push(p.t === 'f' ? `金額指定 ${yen(r.meal[p.id])}円` : `食事 約${yen(r.meal[p.id])}円${viewing ? '' : `（×${toNum(p.w)}）`}`);
-    if (Math.abs(r.car[p.id]) > 0.5) sub.push(r.car[p.id] > 0 ? `車代 ＋約${yen(r.car[p.id])}円` : `車代を受け取る −${yen(-r.car[p.id])}円`);
+    if (Math.abs(r.car[p.id]) > 0.5) sub.push(r.car[p.id] > 0 ? `車代 ＋約${yen(r.car[p.id])}円` : `${viewing ? '車代' : '車代を受け取る'} −${yen(-r.car[p.id])}円`);
     return `<div class="rrow">
       <div class="rname">${esc(pname(p,i))}${isK ? '<span class="tag">幹事</span>' : ''}${drivers.includes(p.id) ? '<span class="tag">運転</span>' : ''}</div>
       <div class="ramt num ${recv?'recv':''}">${recv ? '<small>受け取る </small>' : ''}${yen(Math.abs(v))}<small>円</small></div>
@@ -2701,16 +2701,16 @@ function renderResult(){
   $('mbarText').textContent = r.warn.length ? '入力を確かめてください' : `${S.people.length}人で ${yen(r.total)}円`;
   $('sampleNote').hidden = !S.sample;
   $('adjReset').hidden = !S.people.some(p => toNum(p.adj));
-  const evTitle = (S.title || '').trim(), evDate = S.date ? fmtDay(S.date) : '';
-  $('evTitleView').hidden = !(evTitle || evDate);
-  $('evTitleView').innerHTML = (evTitle ? `<div class="evt">${esc(evTitle)}</div>` : '') + (evDate ? `<div class="evd">${esc(evDate)}</div>` : '');
+  const evTitle = (S.title || '').trim(), evDate = S.date ? fmtDay(S.date) : '', evPlace = (S.place || '').trim();
+  $('evTitleView').hidden = !(evTitle || evDate || evPlace);
+  $('evTitleView').innerHTML = (evTitle ? `<div class="evt">${esc(evTitle)}</div>` : '') + (evDate ? `<div class="evd">${esc(evDate)}</div>` : '') + (evPlace ? `<div class="evd">場所：${esc(evPlace)}</div>` : '');
   syncHistory(); renderHistory(); refreshShare();
   updateCarSums();
   save();
 }
 function renderAll(){
   $('total').value = yen(S.total || 0);
-  $('evDate').value = S.date || ''; $('evTitle').value = S.title || '';
+  $('evDate').value = S.date || ''; $('evTitle').value = S.title || ''; $('evPlace').value = S.place || '';
   $('unit').value = String(S.unit); $('mode').value = S.mode;
   renderPeople(); renderKanji(); renderCars(); renderResult();
 }
@@ -2772,6 +2772,7 @@ $('undo').onclick = () => { if (!undoState) return; const u = JSON.parse(undoSta
 
 $('evDate').addEventListener('input', e => { S.date = e.target.value; touch(); renderResult(); });
 $('evTitle').addEventListener('input', e => { S.title = e.target.value; touch(); renderResult(); });
+$('evPlace').addEventListener('input', e => { S.place = e.target.value; touch(); renderResult(); });
 $('total').addEventListener('input', e => { S.total = toNum(e.target.value); touch(); renderResult(); });
 $('total').addEventListener('blur', e => { e.target.value = yen(S.total || 0); });
 $('total').addEventListener('focus', e => { e.target.value = S.total ? String(S.total) : ''; });
@@ -2872,6 +2873,7 @@ function resultText(){
   const r = calc(S);
   const head = [shortDay(S.date), (S.title || '').trim()].filter(Boolean).join(' ');
   const lines = [`割り勘（${head ? head + '・' : ''}お会計 ${yen(r.total)}円）`];
+  if ((S.place || '').trim()) lines.push(`場所：${S.place.trim()}`);
   S.people.forEach((p, i) => {
     const v = r.pay[p.id];
     lines.push(`・${pname(p,i)}　${v < 0 ? '受け取る ' : ''}${yen(Math.abs(v))}円${r.car[p.id] > 0.5 ? '(車代含む)' : ''}${toNum(p.adj) ? `（調整 ${p.adj > 0 ? '＋' : '−'}${yen(Math.abs(p.adj))}円）` : ''}`);
@@ -2893,7 +2895,7 @@ const PAGES_URL = 'https://mpara753.github.io/warikan/';
 const b64e = str => { const by = new TextEncoder().encode(str); let bin = ''; by.forEach(b => bin += String.fromCharCode(b)); return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,''); };
 const b64d = s => { s = s.replace(/-/g,'+').replace(/_/g,'/'); while (s.length % 4) s += '='; const bin = atob(s); return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0))); };
 function shareLink(){
-  const keep = {v:1, date:S.date || '', title:S.title || '', total:S.total, unit:S.unit, mode:S.mode, kanji:S.kanji, carOn:S.carOn,
+  const keep = {v:1, date:S.date || '', title:S.title || '', place:S.place || '', total:S.total, unit:S.unit, mode:S.mode, kanji:S.kanji, carOn:S.carOn,
     people:S.people.map(p => ({id:p.id, name:p.name, t:p.t, w:p.w, f:p.f, adj:toNum(p.adj)})),
     cars:S.carOn ? S.cars.map(c => ({id:c.id, driver:c.driver, km:c.km, eff:ep(c).eff, price:ep(c).price, extra:c.extra, fee:c.fee, riders:c.riders})) : []};
   const onPages = /github\.io$/.test(location.hostname);
@@ -2905,13 +2907,13 @@ function packState(){
   const ids = S.people.map(p => p.id), ix = id => ids.indexOf(id);
   return [2, S.date || '', S.title || '', toNum(S.total), toNum(S.unit), S.mode === 'ceil' ? 1 : 0, Math.max(0, ix(S.kanji)),
     S.people.map(p => [p.name || '', p.t === 'f' ? 1 : 0, toNum(p.w), toNum(p.f), toNum(p.adj)]),
-    S.carOn ? S.cars.map(c => [ix(c.driver), toNum(c.km), ep(c).eff, ep(c).price, toNum(c.extra), toNum(c.fee), (c.riders || []).map(ix).filter(i => i >= 0)]) : []];
+    S.carOn ? S.cars.map(c => [ix(c.driver), toNum(c.km), ep(c).eff, ep(c).price, toNum(c.extra), toNum(c.fee), (c.riders || []).map(ix).filter(i => i >= 0)]) : [], S.place || ''];
 }
 function unpackState(a){
   if (!Array.isArray(a) || a[0] !== 2 || !Array.isArray(a[7])) return null;
   const pid = i => 'p' + i;
   const cars = Array.isArray(a[8]) ? a[8] : [];
-  return cleanState({date: a[1], title: a[2], total: a[3], unit: a[4], mode: a[5] === 1 ? 'ceil' : 'kanji', kanji: pid(a[6] | 0), carOn: cars.length > 0,
+  return cleanState({date: a[1], title: a[2], place: a[9], total: a[3], unit: a[4], mode: a[5] === 1 ? 'ceil' : 'kanji', kanji: pid(a[6] | 0), carOn: cars.length > 0,
     people: a[7].map((p, i) => ({id: pid(i), name: p[0], t: p[1] === 1 ? 'f' : 'w', w: p[2], f: p[3], adj: p[4]})),
     cars: cars.map((c, i) => ({id: 'k' + i, driver: c[0] >= 0 ? pid(c[0]) : '', km: c[1], eff: c[2], price: c[3], extra: c[4], fee: c[5], riders: Array.isArray(c[6]) ? c[6].map(pid) : []}))});
 }
@@ -2943,7 +2945,7 @@ function cleanState(st){
     st.people = st.people.slice(0, 60).map(p => ({id:String(p.id), name:String(p.name ?? '').slice(0,20), t:p.t === 'f' ? 'f' : 'w', w:toNum(p.w), f:toNum(p.f), adj:toNum(p.adj)}));
     st.cars = Array.isArray(st.cars) ? st.cars.slice(0, 10).map(c => ({id:String(c.id), driver:String(c.driver ?? ''), km:toNum(c.km), eff:ep(c).eff, price:ep(c).price, extra:toNum(c.extra), fee:toNum(c.fee), riders:Array.isArray(c.riders) ? c.riders.map(String) : []})) : [];
     st.total = toNum(st.total); st.unit = [1,10,100,500,1000].includes(toNum(st.unit)) ? toNum(st.unit) : 100;
-    st.date = /^\d{4}-\d{2}-\d{2}$/.test(st.date || '') ? st.date : ''; st.title = String(st.title ?? '').slice(0, 40);
+    st.date = /^\d{4}-\d{2}-\d{2}$/.test(st.date || '') ? st.date : ''; st.title = String(st.title ?? '').slice(0, 40); st.place = String(st.place ?? '').slice(0, 40);
     st.mode = st.mode === 'ceil' ? 'ceil' : 'kanji'; st.kanji = String(st.kanji ?? ''); st.carOn = !!st.carOn; st.sample = false;
     return st;
   } catch(e){ return null; }
@@ -3117,7 +3119,7 @@ $('msUse').onclick = () => {
 function start(d){
   if (/^#[zd]=/.test(location.hash || '')) {
     readSharedAsync().then(shared => {
-      if (shared) { viewing = true; S = shared; document.body.classList.add('view'); $('viewBanner').hidden = false; $('viewTip').hidden = false; renderAll(); }
+      if (shared) { viewing = true; S = shared; document.body.classList.add('view'); $('viewBanner').hidden = false; renderAll(); }
       else normalStart(d);
     });
     return;
