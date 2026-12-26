@@ -12,6 +12,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#e7e4df,#171513);--ink:light-dark(#111,#f1ede8);--panel:light-dark(#fff,#23201d);--line:light-dark(#d2cdc6,#3a3530);--soft:light-dark(#f3f1ed,#2c2824);--mute:light-dark(#5d5852,#b3aca4);--acc:light-dark(#c8371e,#ef6a4f);--accbg:light-dark(#fbe7e2,#3c1f18);--ok:light-dark(#1d6b3a,#7fd39c)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:16px/1.55 "Schibsted Grotesk","Noto Sans JP","Hiragino Sans","Yu Gothic",sans-serif;overflow-x:clip}
 .num{font-family:"Schibsted Grotesk","Noto Sans JP",sans-serif;font-variant-numeric:tabular-nums}
@@ -21,11 +22,15 @@ header p{margin:0;color:var(--mute);font-size:15px}
 main{max-width:1240px;margin:0 auto;padding:14px max(4vw,16px) 96px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:900px){main{grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);align-items:start}#res{position:sticky;top:12px}.bar-mobile{display:none!important}}
 .left{display:grid;gap:16px}
+.evgrid{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr);gap:12px;margin-bottom:16px}
+.evgrid .full{grid-column:1/-1}
+.evgrid label,.grid2 label{display:block;margin-bottom:4px}
+@media(max-width:480px){.evgrid{grid-template-columns:minmax(0,1fr)}}
 section{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px}
 h2{font-size:19px;margin:0 0 10px;font-weight:700;display:flex;gap:8px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 label{font-size:14px;color:var(--mute)}
 input,select,button{font:inherit;font-size:16px;color:var(--ink)}
-input[type=text],input[type=number],input[inputmode],select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:8px 10px}
+input[type=text],input[type=number],input[type=date],input[inputmode],select{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:8px 10px}
 input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 button{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--panel);padding:8px 14px;cursor:pointer}
 button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:700}
@@ -144,14 +149,13 @@ body.view #res{position:static}
   <div class="left">
     <section>
       <h2>いつ・どんな集まり？</h2>
-      <div class="grid2" style="margin-bottom:14px">
+      <div class="evgrid">
         <div><label for="evDate">日付</label><input type="date" id="evDate"></div>
         <div><label for="evTitle">集まりの名前</label><input type="text" id="evTitle" maxlength="40" placeholder="例：会社の忘年会"></div>
-        <div><label for="evPlace">飲食場所</label><input type="text" id="evPlace" maxlength="40" placeholder="例：居酒屋〇〇 浜松駅前店"></div>
+        <div class="full"><label for="evPlace">飲食場所</label><input type="text" id="evPlace" maxlength="40" placeholder="例：居酒屋〇〇 浜松駅前店"></div>
       </div>
       <h2>お会計の合計</h2>
       <div class="total"><input id="total" inputmode="numeric" aria-label="お会計の合計（円）" autocomplete="off"><span>円</span></div>
-      <p class="sample" id="sampleNote"><span>最初は例の数字が入っています。</span><button id="clearAll" type="button">空にして始める</button></p>
     </section>
 
     <section>
@@ -2700,7 +2704,6 @@ function renderResult(){
     </div>`;
   }).join('') || '<p class="hint">人を追加してください。</p>';
   $('mbarText').textContent = r.warn.length ? '入力を確かめてください' : `${S.people.length}人で ${yen(r.total)}円`;
-  $('sampleNote').hidden = !S.sample;
   $('adjReset').hidden = !S.people.some(p => toNum(p.adj));
   const evTitle = (S.title || '').trim(), evDate = S.date ? fmtDay(S.date) : '', evPlace = (S.place || '').trim();
   $('evTitleView').hidden = !(evTitle || evDate || evPlace);
@@ -2818,7 +2821,6 @@ $('addPerson').onclick = () => {
   const inp = $('name-' + id); if (inp) inp.focus();
 };
 $('evenAll').onclick = () => { remember('全員を「普通」にしました'); S.people.forEach(p => { p.t = 'w'; p.w = 1; }); touch(); renderPeople(); renderResult(); };
-$('clearAll').onclick = () => { remember('空にしました'); S = blank(); renderAll(); $('total').focus(); };
 
 function newCar(){
   const driver = S.people.find(p => !S.cars.some(c => c.driver === p.id));
