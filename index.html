@@ -156,6 +156,7 @@ body.view #res{position:static}
       </div>
       <h2>お会計の合計</h2>
       <div class="total"><input id="total" inputmode="numeric" aria-label="お会計の合計（円）" autocomplete="off"><span>円</span></div>
+      <p id="perHead" class="hint" style="margin:8px 0 0;font-size:16px;color:var(--ink)"></p>
     </section>
 
     <section>
@@ -2711,6 +2712,8 @@ function renderResult(){
   }).join('') || '<p class="hint">人を追加してください。</p>';
   $('mbarText').textContent = r.warn.length ? '入力を確かめてください' : `${S.people.length}人で ${yen(r.total)}円`;
   $('adjReset').hidden = !S.people.some(p => toNum(p.adj));
+  const nP = S.people.length, tot = Math.max(0, toNum(S.total)), per = nP ? tot / nP : 0;
+  $('perHead').innerHTML = nP && tot ? `均等に割ると1人あたり <b class="num">${Number.isInteger(per) ? '' : '約'}${yen(per)}円</b>（${yen(tot)}円 ÷ ${nP}人）` : '';
   const evTitle = (S.title || '').trim(), evDate = S.date ? fmtDay(S.date) : '', evPlace = (S.place || '').trim();
   $('evTitleView').hidden = !(evTitle || evDate || evPlace);
   $('evTitleView').innerHTML = (evTitle ? `<div class="evt">${esc(evTitle)}</div>` : '') + (evDate ? `<div class="evd">${esc(evDate)}</div>` : '') + (evPlace ? `<div class="evd">場所：${esc(evPlace)}</div>` : '');
