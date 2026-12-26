@@ -2590,8 +2590,8 @@ function calc(st){
   const pool = total - fixedSum;
   if (fixedSum > total) warn.push('金額を決めた人の合計が、お会計を超えています。');
   if (W === 0 && Math.abs(pool) > 0.5 && ps.length) warn.push('比率で払う人がいないので、残り ' + yen(pool) + '円 を分けられません。');
-  const meal = {}, car = {}, carInfo = [];
-  ps.forEach(p => { meal[p.id] = p.t === 'f' ? Math.max(0,toNum(p.f)) : (W > 0 ? pool * Math.max(0,toNum(p.w)) / W : 0); car[p.id] = 0; });
+  const meal = {}, car = {}, carInt = {}, carInfo = [];
+  ps.forEach(p => { meal[p.id] = p.t === 'f' ? Math.max(0,toNum(p.f)) : (W > 0 ? pool * Math.max(0,toNum(p.w)) / W : 0); car[p.id] = 0; carInt[p.id] = 0; });
   if (st.carOn) st.cars.forEach((c, ci) => {
     const e = ep(c), gas = (e.eff > 0 ? Math.max(0,toNum(c.km)) / e.eff * Math.max(0,e.price) : 0) + Math.max(0,toNum(c.extra)), fee = Math.max(0,toNum(c.fee)), cost = gas + fee;
     const riders = (c.riders || []).filter(r => r !== c.driver && r in meal);
@@ -2601,11 +2601,15 @@ function calc(st){
     if (!riders.length) { if (cost > 0) warn.push((ci+1) + '台目の車に乗った人がいません。'); return; }
     riders.forEach(r => car[r] += cost / riders.length);
     car[c.driver] -= cost;
+    // 表示用：車代を1円単位で配る（端数は先の人から1円ずつ）。合計は運転した人の減額とぴったり同じ
+    const cInt = Math.round(cost), base = Math.floor(cInt / riders.length); let rem = cInt - base * riders.length;
+    riders.forEach(r => { carInt[r] += base + (rem > 0 ? 1 : 0); if (rem > 0) rem--; });
+    carInt[c.driver] -= cInt;
   });
   const up = x => Math.ceil(x / unit - 1e-9) * unit;
   const pay = {};
   ps.forEach(p => {
-    if (p.t === 'f') pay[p.id] = meal[p.id] + (car[p.id] ? up(car[p.id]) : 0);
+    if (p.t === 'f') pay[p.id] = meal[p.id] + carInt[p.id];
     else pay[p.id] = up(meal[p.id] + car[p.id]);
   });
   const kanji = ps.some(p => p.id === st.kanji) ? st.kanji : (ps[0] && ps[0].id);
@@ -2614,7 +2618,7 @@ function calc(st){
     pay[kanji] = total - ps.filter(p => p.id !== kanji).reduce((a,p) => a + pay[p.id], 0) + toNum((ps.find(p => p.id === kanji) || {}).adj);
   }
   const collected = ps.reduce((a,p) => a + pay[p.id], 0);
-  return {unit, total, meal, car, pay, collected, diff: collected - total, warn, carInfo, kanji};
+  return {unit, total, meal, car, carInt, pay, collected, diff: collected - total, warn, carInfo, kanji};
 }
 
 /* ---------- 描画 ---------- */
@@ -2693,8 +2697,10 @@ function renderResult(){
     const v = r.pay[p.id], recv = v < 0;
     const isK = S.mode === 'kanji' && p.id === r.kanji;
     const sub = [];
-    sub.push(p.t === 'f' ? `金額指定 ${yen(r.meal[p.id])}円` : `食事 約${yen(r.meal[p.id])}円${viewing ? '' : `（×${toNum(p.w)}）`}`);
-    if (Math.abs(r.car[p.id]) > 0.5) sub.push(r.car[p.id] > 0 ? `車代 ＋約${yen(r.car[p.id])}円` : `${viewing ? '車代' : '車代を受け取る'} −${yen(-r.car[p.id])}円`);
+    // 内訳は「食事＋車代＋手の調整＝支払額」がぴったり合うように出す（まるめの差は食事の側に入る）
+    const ci = r.carInt[p.id] || 0, mealShown = v - ci - (viewing ? 0 : toNum(p.adj));
+    sub.push(p.t === 'f' ? `金額指定 ${yen(mealShown)}円` : `食事 ${yen(mealShown)}円${viewing ? '' : `（×${toNum(p.w)}）`}`);
+    if (ci) sub.push(ci > 0 ? `車代 ＋${yen(ci)}円` : `${viewing ? '車代' : '車代を受け取る'} −${yen(-ci)}円`);
     return `<div class="rrow">
       <div class="rname">${esc(pname(p,i))}${isK ? '<span class="tag">幹事</span>' : ''}${drivers.includes(p.id) ? '<span class="tag">運転</span>' : ''}</div>
       <div class="ramt num ${recv?'recv':''}">${recv ? '<small>受け取る </small>' : ''}${yen(Math.abs(v))}<small>円</small></div>
