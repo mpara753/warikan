@@ -2601,16 +2601,19 @@ function calc(st){
   const meal = {}, car = {}, carInt = {}, carInfo = [];
   ps.forEach(p => { meal[p.id] = p.t === 'f' ? Math.max(0,toNum(p.f)) : (W > 0 ? pool * Math.max(0,toNum(p.w)) / W : 0); car[p.id] = 0; carInt[p.id] = 0; });
   if (st.carOn) st.cars.forEach((c, ci) => {
-    const e = ep(c), gas = (e.eff > 0 ? Math.max(0,toNum(c.km)) / e.eff * Math.max(0,e.price) : 0) + Math.max(0,toNum(c.extra)), fee = Math.max(0,toNum(c.fee)), cost = gas + fee;
+    // 運転のお礼以外（ガソリン代・高速代・駐車場代）は運転した人も含めた人数で割る。運転のお礼は乗った人だけで割る
+    const e = ep(c), fuel = e.eff > 0 ? Math.max(0,toNum(c.km)) / e.eff * Math.max(0,e.price) : 0, extra = Math.max(0,toNum(c.extra)), fee = Math.max(0,toNum(c.fee));
+    const gas = fuel + extra, cost = gas + fee;
     const riders = (c.riders || []).filter(r => r !== c.driver && r in meal);
-    const ok = c.driver in meal;
-    carInfo.push({cost, gas, fee, n: riders.length, each: riders.length ? cost / riders.length : 0, ok});
+    const ok = c.driver in meal, n = riders.length;
+    const fuelEach = n ? gas / (n + 1) : 0, otherEach = n ? fee / n : 0;
+    carInfo.push({cost, gas, fuel, extra, fee, n, fuelEach, otherEach, each: fuelEach + otherEach, ok});
     if (!ok) { if (cost > 0) warn.push((ci+1) + '台目の車の運転した人を選んでください。'); return; }
-    if (!riders.length) { if (cost > 0) warn.push((ci+1) + '台目の車に乗った人がいません。'); return; }
-    riders.forEach(r => car[r] += cost / riders.length);
-    car[c.driver] -= cost;
-    // 表示用：車代を1円単位で配る（端数は先の人から1円ずつ）。合計は運転した人の減額とぴったり同じ
-    const cInt = Math.round(cost), base = Math.floor(cInt / riders.length); let rem = cInt - base * riders.length;
+    if (!n) { if (cost > 0) warn.push((ci+1) + '台目の車に乗った人がいません。'); return; }
+    riders.forEach(r => car[r] += fuelEach + otherEach);
+    car[c.driver] -= cost - fuelEach;
+    // 表示用：乗った人が払う車代を1円単位で配る（端数は先の人から1円ずつ）。合計は運転した人の減額とぴったり同じ
+    const cInt = Math.round(cost - fuelEach), base = Math.floor(cInt / n); let rem = cInt - base * n;
     riders.forEach(r => { carInt[r] += base + (rem > 0 ? 1 : 0); if (rem > 0) rem--; });
     carInt[c.driver] -= cInt;
   });
@@ -2681,13 +2684,18 @@ function renderCars(){
     </div>`).join('');
   updateCarSums();
 }
+function carSplitNote(info){
+  return `${info.extra ? 'ガソリン代と高速代など' : 'ガソリン代'}は運転手を含む${info.n + 1}人で割り${info.fee ? `、運転のお礼は乗った${info.n}人で割り` : ''}`;
+}
 function updateCarSums(){
   if (!S.carOn) return;
   const r = calc(S);
   document.querySelectorAll('[data-carsum]').forEach((el, i) => {
     const c = S.cars[i], info = r.carInfo[i]; if (!c || !info) return;
     const e = ep(c), perKm = e.eff > 0 ? e.price / e.eff : 0;
-    el.innerHTML = `1kmあたり 約${perKm.toFixed(1)}円・車代 <b class="num">${yen(info.cost)}円</b>` + (info.fee ? `（ガソリンなど ${yen(info.gas)}円＋運転のお礼 ${yen(info.fee)}円）` : '') + (info.n ? `　→ ${info.n}人で割って1人 <b class="num">約${yen(info.each)}円</b>` : '');
+    const parts = [`ガソリン ${yen(info.fuel)}円`, info.extra ? `高速代など ${yen(info.extra)}円` : '', info.fee ? `運転のお礼 ${yen(info.fee)}円` : ''].filter(Boolean);
+    el.innerHTML = `1kmあたり 約${perKm.toFixed(1)}円・車代 <b class="num">${yen(info.cost)}円</b>` + (parts.length > 1 ? `（${parts.join('＋')}）` : '')
+      + (info.n ? `<br>→ 乗った人は1人 <b class="num">約${yen(info.each)}円</b>・運転手も ${info.extra ? 'ガソリン代など' : 'ガソリン代'} 約${yen(info.fuelEach)}円を負担<br><small>${carSplitNote(info)}</small>` : '');
   });
 }
 function renderResult(){
@@ -2897,7 +2905,7 @@ function resultText(){
     const v = r.pay[p.id];
     lines.push(`・${pname(p,i)}　${v < 0 ? '受け取る ' : ''}${yen(Math.abs(v))}円${r.car[p.id] > 0.5 ? '(車代含む)' : ''}${toNum(p.adj) ? `（調整 ${p.adj > 0 ? '＋' : '−'}${yen(Math.abs(p.adj))}円）` : ''}`);
   });
-  if (S.carOn) S.cars.forEach((c, i) => { const info = r.carInfo[i]; if (info && info.cost > 0 && info.ok) lines.push(`車代：${nameOf(c.driver)}さんの車 ${toNum(c.km)}km÷燃費${ep(c).eff}km/L×ガソリン${yen(ep(c).price)}円/L${toNum(c.extra) ? '＋' + yen(toNum(c.extra)) + '円' : ''}${info.fee ? '＋運転のお礼' + yen(info.fee) + '円' : ''} ＝ ${yen(info.cost)}円`); if (info.n) lines.push(`　1人あたりの車代：約${yen(info.each)}円（乗った${info.n}人で割り）`); });
+  if (S.carOn) S.cars.forEach((c, i) => { const info = r.carInfo[i]; if (info && info.cost > 0 && info.ok) lines.push(`車代：${nameOf(c.driver)}さんの車 ${toNum(c.km)}km÷燃費${ep(c).eff}km/L×ガソリン${yen(ep(c).price)}円/L${toNum(c.extra) ? '＋高速代など' + yen(toNum(c.extra)) + '円' : ''}${info.fee ? '＋運転のお礼' + yen(info.fee) + '円' : ''} ＝ ${yen(info.cost)}円`); if (info.n) lines.push(`　1人あたりの車代：約${yen(info.each)}円（${carSplitNote(info)}）`); });
   lines.push(`（${yen(r.unit)}円単位${S.mode === 'kanji' ? '、端数は' + nameOf(r.kanji) + 'が調整' : '、切り上げ・余り ' + yen(Math.max(0, r.diff)) + '円'}）`);
   return lines.join('\n');
 }
@@ -2998,7 +3006,7 @@ function resultImage(){
   // 折り返しは「＋」「＝」「（」の前や空白のところで切り、それでも長いときだけ1文字ずつ切る
   const wrap = (text, sz, wt, maxW) => { ctx0.font = font(sz, wt); const out = []; let line = '';
     const fits = t => ctx0.measureText(t).width <= maxW;
-    String(text).split(/(?=[＋＝（・])|(?<=[ 、])/).forEach(tok => {
+    String(text).split(/(?=[＋＝（])|(?<=、)/).forEach(tok => {
       if (fits(line + tok)) { line += tok; return; }
       if (line.trim()) { out.push(line.trimEnd()); line = ''; }
       tok = tok.replace(/^ +/, '');
@@ -3038,8 +3046,8 @@ function resultImage(){
   });
   const notes = [];
   if (S.carOn) S.cars.forEach((c, i) => { const info = r.carInfo[i]; if (!info || !info.ok || !(info.cost > 0)) return;
-    notes.push(`車代：${nameOf(c.driver)}さんの車 ${toNum(c.km)}km÷燃費${ep(c).eff}km/L×ガソリン${yen(ep(c).price)}円/L${toNum(c.extra) ? '＋' + yen(toNum(c.extra)) + '円' : ''}${info.fee ? '＋運転のお礼' + yen(info.fee) + '円' : ''} ＝ ${yen(info.cost)}円`);
-    if (info.n) notes.push(`1人あたりの車代：約${yen(info.each)}円（乗った${info.n}人で割り）`); });
+    notes.push(`車代：${nameOf(c.driver)}さんの車 ${toNum(c.km)}km÷燃費${ep(c).eff}km/L×ガソリン${yen(ep(c).price)}円/L${toNum(c.extra) ? '＋高速代など' + yen(toNum(c.extra)) + '円' : ''}${info.fee ? '＋運転のお礼' + yen(info.fee) + '円' : ''} ＝ ${yen(info.cost)}円`);
+    if (info.n) notes.push(`1人あたりの車代：約${yen(info.each)}円（${carSplitNote(info)}）`); });
   notes.push(`${yen(r.unit)}円単位${S.mode === 'kanji' ? '、端数は' + nameOf(r.kanji) + 'さんが調整' : '、切り上げで ' + yen(Math.max(0, r.diff)) + '円 余り'}`);
   y += 6; notes.forEach(n => wrap(n, 13, 400, cw).forEach(l => { y += 19; text(l, 13, 400, C.mute); }));
   y += P;
